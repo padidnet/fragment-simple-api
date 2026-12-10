@@ -17,11 +17,8 @@ use crate::error::AppError;
 
 #[derive(Debug, Clone)]
 pub struct AccountSnapshot {
-    pub address: String,
     pub balance_nano: i64,
     pub seqno: u32,
-    pub is_active: bool,
-    pub last_tx_lt: Option<i64>,
     pub last_tx_hash: Option<String>,
 }
 
@@ -29,10 +26,9 @@ pub struct AccountSnapshot {
 pub enum BocCheckResult {
     Confirmed { tx_id: String },
     StillPending,
-    ExpiredOrSuperseded,
 }
 
-/// Native ADNL LiteClient wrapper with pooling, custom liteservers, and retry helpers.
+/// Native ADNL `LiteClient` wrapper with pooling, custom liteservers, and retry helpers.
 #[derive(Clone)]
 pub struct AdnlPool {
     client: Arc<LiteClient>,
@@ -40,7 +36,7 @@ pub struct AdnlPool {
 
 impl AdnlPool {
     /// Connects to TON mainnet and/or custom ADNL liteservers from `TonConfig`.
-    pub async fn connect(cfg: &TonConfig) -> Result<Self, AppError> {
+    pub fn connect(cfg: &TonConfig) -> Result<Self, AppError> {
         let mut net_cfg = TonNetConfig::new_default(true)
             .map_err(|e| AppError::Internal(format!("load mainnet config failed: {e}")))?;
         if !cfg.use_default_mainnet {
@@ -86,7 +82,6 @@ impl AdnlPool {
                     .await
             })
             .await?;
-        let is_active = state.as_active().is_some();
         let balance_nano = state
             .get_balance()
             .and_then(|c| c.to_u64().ok())
@@ -97,11 +92,8 @@ impl AdnlPool {
             .map_or(0, |d| d.seqno);
         let last_tx_lt = state.as_account().map(|a| a.storage.last_tx_lt as i64);
         Ok(AccountSnapshot {
-            address: addr.to_string(),
             balance_nano,
             seqno,
-            is_active,
-            last_tx_lt,
             last_tx_hash: last_tx_lt.map(|lt| format!("{addr}:{lt}")),
         })
     }

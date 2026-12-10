@@ -71,17 +71,11 @@ impl OrderStatus {
             Self::Cancelled => "cancelled",
         }
     }
-
-    #[must_use]
-    pub const fn is_cancellable(self) -> bool {
-        matches!(self, Self::PendingFunds | Self::PendingRetry)
-    }
 }
 
 #[derive(Debug, Clone, FromRow)]
 pub struct OrderRow {
     pub id: String,
-    pub idempotency_key: Option<String>,
     pub product_type: String,
     pub recipient: String,
     pub item_name: String,
@@ -94,7 +88,6 @@ pub struct OrderRow {
     pub hide_name: i64,
     pub status: String,
     pub session_name: Option<String>,
-    pub wallet_name: Option<String>,
     pub wallet_address: Option<String>,
     pub seqno: Option<i64>,
     pub boc_hash: Option<String>,
@@ -108,11 +101,8 @@ pub struct OrderRow {
     pub fragment_req_id: Option<String>,
     pub quote_expires_at: Option<i64>,
     pub retry_count: i64,
-    pub error_code: Option<String>,
-    pub error_message: Option<String>,
     pub created_at: String,
     pub updated_at: String,
-    pub expires_at: Option<i64>,
 }
 
 #[derive(Debug, Clone)]
@@ -156,9 +146,7 @@ pub struct BroadcastLock<'a> {
 
 #[derive(Debug, Clone, FromRow)]
 pub struct SessionStateRow {
-    pub session_name: String,
     pub cookies_json: String,
     pub api_hash: Option<String>,
     pub hash_fetched_at: Option<i64>,
-    pub updated_at: String,
 }

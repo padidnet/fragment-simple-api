@@ -26,7 +26,6 @@ pub struct FoundGift {
 #[derive(Debug, Clone)]
 pub struct PriceQuote {
     pub item_name: String,
-    pub item_quantity: i64,
     pub price_nano: i64,
     pub gas_fee_nano: i64,
 }

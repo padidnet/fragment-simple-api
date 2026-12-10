@@ -3,7 +3,7 @@ use crate::error::AppError;
 use crate::tg_gifts;
 use crate::wallet_pool::{GIFT_BOUND_MIN_GAS_NANO, WalletJob, WalletPool, WalletSlot};
 
-/// Marks Step 1 confirmed, claims Step 2 atomically, and spawns async MTProto delivery.
+/// Marks Step 1 confirmed, claims Step 2 atomically, and spawns async `MTProto` delivery.
 pub async fn spawn_telegram_gift_step2(pool: &WalletPool, order: &OrderRow, buy_tx_id: &str) {
     let _ = pool.db.mark_step1_confirmed(&order.id, buy_tx_id).await;
     if !matches!(

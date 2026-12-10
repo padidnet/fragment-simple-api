@@ -2,7 +2,7 @@ use crate::db::Db;
 use crate::error::AppError;
 use crate::fragment::FragmentSession;
 
-/// Re-authenticates a Fragment session via Telegram MTProto when `mtproto-reauth` is enabled.
+/// Re-authenticates a Fragment session via Telegram `MTProto` when `mtproto-reauth` is enabled.
 #[cfg(feature = "mtproto-reauth")]
 pub async fn reauthenticate_session(
     session: &FragmentSession,
@@ -13,6 +13,7 @@ pub async fn reauthenticate_session(
 
 /// Returns a clear configuration error when built without `--features mtproto-reauth`.
 #[cfg(not(feature = "mtproto-reauth"))]
+#[allow(clippy::unused_async)]
 pub async fn reauthenticate_session(
     session: &FragmentSession,
     _db: &Db,

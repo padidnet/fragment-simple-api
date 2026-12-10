@@ -21,14 +21,13 @@ pub async fn quote_price(
         return quote_telegram_gift_price(fragment, session, params).await;
     }
     let link = init_and_get_link(fragment, session, params).await?;
-    let (item_name, item_quantity) = describe_item(params);
+    let (item_name, _) = describe_item(params);
     let gas_fee_nano = match params.product_type {
         ProductType::Gift => GIFT_GAS_FEE_NANO,
         _ => STANDARD_GAS_FEE_NANO,
     };
     Ok(PriceQuote {
         item_name,
-        item_quantity,
         price_nano: link.amount_nano,
         gas_fee_nano,
     })
@@ -61,10 +60,9 @@ async fn quote_telegram_gift_price(
         hide_name: params.hide_name,
     };
     let link = init_and_get_link(fragment, &mt_session, &stars_params).await?;
-    let (item_name, item_quantity) = describe_item(params);
+    let (item_name, _) = describe_item(params);
     Ok(PriceQuote {
         item_name,
-        item_quantity,
         price_nano: link.amount_nano,
         gas_fee_nano: STANDARD_GAS_FEE_NANO,
     })

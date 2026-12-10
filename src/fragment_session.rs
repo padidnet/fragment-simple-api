@@ -38,8 +38,9 @@ pub async fn build_fragment_session(
     s: &SessionConfig,
     db: &Db,
 ) -> Result<FragmentSession, AppError> {
+    let emulation = pick_emulation(s.browser_profile.as_deref(), &s.name);
     let mut builder = Client::builder()
-        .emulation(Emulation::Chrome137)
+        .emulation(emulation)
         .timeout(Duration::from_secs(20));
     if let Some(proxy_url) = &s.proxy {
         let proxy = Proxy::all(proxy_url.as_str()).map_err(|e| {
@@ -84,4 +85,18 @@ fn initial_session_state(s: &SessionConfig) -> SessionRuntimeState {
         .cookies
         .insert("stel_dt".to_owned(), s.stel_dt.clone());
     state
+}
+
+fn pick_emulation(profile: Option<&str>, session_name: &str) -> Emulation {
+    match profile {
+        None | Some("chrome_137") => Emulation::Chrome137,
+        Some(other) => {
+            tracing::warn!(
+                session = session_name,
+                browser_profile = other,
+                "unknown browser_profile, defaulting to chrome_137"
+            );
+            Emulation::Chrome137
+        }
+    }
 }

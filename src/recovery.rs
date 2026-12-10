@@ -81,7 +81,7 @@ async fn reconcile_one_broadcasting(
         .await?
     {
         BocCheckResult::Confirmed { tx_id } => mark_recovered_confirmed(db, order, &tx_id).await,
-        BocCheckResult::StillPending | BocCheckResult::ExpiredOrSuperseded => {
+        BocCheckResult::StillPending => {
             reconcile_still_pending(db, adnl, alerts, order, &addr, seqno as u32, boc_hash).await
         }
     }

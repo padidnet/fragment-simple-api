@@ -214,9 +214,8 @@ async fn broadcast_prepared_batch(
         Ok(s) => s,
         Err(err) => return fail_all_prepared(pool, slot, &items, &err).await,
     };
-    let (locked, signed) = match lock_and_sign(pool, slot, items, seqno).await {
-        Some(pair) => pair,
-        None => return,
+    let Some((locked, signed)) = lock_and_sign(pool, slot, items, seqno).await else {
+        return;
     };
     if let Err(err) = pool.adnl.send_raw_boc(&signed.boc_bytes).await {
         error!(wallet = %slot.handle.name, boc = %signed.boc_hash, "send_raw_boc failed after lock: {err}");

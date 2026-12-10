@@ -79,7 +79,7 @@ async fn build_app_state(
     alerts: AlertDispatcher,
 ) -> Result<AppState, AppError> {
     let db = Db::connect(&config.get().server.db_path).await?;
-    let adnl = AdnlPool::connect(&config.get().ton).await?;
+    let adnl = AdnlPool::connect(&config.get().ton)?;
     let fragment = FragmentManager::init(config.clone(), db.clone(), alerts.clone()).await?;
     let pool = WalletPool::init(
         config.clone(),
@@ -129,9 +129,7 @@ fn init_tracing() {
 }
 
 fn resolve_config_path() -> PathBuf {
-    std::env::var("CONFIG_PATH")
-        .map(PathBuf::from)
-        .unwrap_or_else(|_| PathBuf::from("./config.toml"))
+    std::env::var("CONFIG_PATH").map_or_else(|_| PathBuf::from("./config.toml"), PathBuf::from)
 }
 
 fn spawn_sighup_reloader(config: ConfigHolder, fragment: FragmentManager, alerts: AlertDispatcher) {

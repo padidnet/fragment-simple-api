@@ -140,7 +140,7 @@ impl WalletHandle {
         payload: &str,
     ) -> Result<TonProofSignature, AppError> {
         let timestamp = Utc::now().timestamp() as u64;
-        let msg_hash = build_ton_proof_digest(&self.address, domain, timestamp, payload)?;
+        let msg_hash = build_ton_proof_digest(&self.address, domain, timestamp, payload);
         let sig = self.signing_key.sign(&msg_hash);
         Ok(TonProofSignature {
             timestamp,
@@ -267,7 +267,7 @@ fn build_ton_proof_digest(
     domain: &str,
     timestamp: u64,
     payload: &str,
-) -> Result<[u8; 32], AppError> {
+) -> [u8; 32] {
     let mut msg = Vec::with_capacity(128);
     msg.extend_from_slice(b"ton-proof-item-v2/");
     msg.extend_from_slice(&addr.workchain.to_be_bytes());
@@ -282,7 +282,7 @@ fn build_ton_proof_digest(
     full.extend_from_slice(&[0xff, 0xff]);
     full.extend_from_slice(b"ton-connect");
     full.extend_from_slice(&inner_hash);
-    Ok(Sha256::digest(&full).into())
+    Sha256::digest(&full).into()
 }
 
 #[cfg(test)]

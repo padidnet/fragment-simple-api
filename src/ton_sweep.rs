@@ -68,12 +68,11 @@ impl LiquidityCoordinator {
             let bound_gas = if order.product_type == "gift"
                 && let Some(ref s) = order.session_name
             {
-                match self.pool.reserve_bound_wallet_gas(s).await {
-                    Ok(bw) => Some(bw),
-                    Err(_) => {
-                        leftover.push(order);
-                        continue;
-                    }
+                if let Ok(bw) = self.pool.reserve_bound_wallet_gas(s).await {
+                    Some(bw)
+                } else {
+                    leftover.push(order);
+                    continue;
                 }
             } else {
                 None
@@ -237,7 +236,7 @@ impl LiquidityCoordinator {
     ) -> Option<u32> {
         let seqno = self.adnl.get_seqno(&donor.handle.address).await.ok()?;
         let transfer = OutTransfer {
-            destination: hub.handle.address.clone(),
+            destination: hub.handle.address,
             amount_nano: amount as u64,
             bounce: false,
             payload: None,
@@ -279,15 +278,14 @@ impl LiquidityCoordinator {
         let bound_gas = if order.product_type == "gift"
             && let Some(ref s) = order.session_name
         {
-            match self.pool.reserve_bound_wallet_gas(s).await {
-                Ok(bw) => Some(bw),
-                Err(_) => {
-                    let _ = self
-                        .db
-                        .set_order_status(&order.id, OrderStatus::PendingFunds)
-                        .await;
-                    return Ok(());
-                }
+            if let Ok(bw) = self.pool.reserve_bound_wallet_gas(s).await {
+                Some(bw)
+            } else {
+                let _ = self
+                    .db
+                    .set_order_status(&order.id, OrderStatus::PendingFunds)
+                    .await;
+                return Ok(());
             }
         } else {
             None

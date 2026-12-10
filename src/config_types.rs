@@ -8,13 +8,13 @@ pub fn ton_to_nano(ton: f64) -> i64 {
     if !ton.is_finite() || ton <= 0.0 {
         return 0;
     }
-    (ton * 1_000_000_000.0).round() as i64
+    (ton * (NANOTON_PER_TON as f64)).round() as i64
 }
 
 /// Converts integer nanotons to floating-point TON for JSON/display boundaries.
 #[must_use]
 pub fn nano_to_ton(nano: i64) -> f64 {
-    (nano as f64) / 1_000_000_000.0
+    (nano as f64) / (NANOTON_PER_TON as f64)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -204,7 +204,7 @@ pub struct SessionConfig {
 }
 
 impl SessionConfig {
-    /// Resolves direct `[[sessions]]` MTProto fields or legacy `[sessions.mtproto]`.
+    /// Resolves direct `[[sessions]]` `MTProto` fields or legacy `[sessions.mtproto]`.
     #[must_use]
     pub fn mtproto_config(&self) -> Option<MtprotoAuthConfig> {
         if let (Some(api_id), Some(api_hash), Some(session_file), Some(phone)) =

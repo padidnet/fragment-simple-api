@@ -94,7 +94,7 @@ impl FragmentManager {
         Ok(self.pick_routed(&guard))
     }
 
-    /// Selects an enabled session that has Telegram MTProto configured.
+    /// Selects an enabled session that has Telegram `MTProto` configured.
     pub async fn select_mtproto_session(&self) -> Result<FragmentSession, AppError> {
         let guard = self.sessions.read().await;
         let matching: Vec<_> = guard
@@ -155,7 +155,7 @@ impl FragmentManager {
         Ok(val)
     }
 
-    /// Re-authenticates a Fragment session via MTProto with per-session locking & cooldown.
+    /// Re-authenticates a Fragment session via `MTProto` with per-session locking & cooldown.
     pub async fn try_mtproto_reauth(&self, session: &FragmentSession) -> Result<(), AppError> {
         let _guard = session.reauth_lock.lock().await;
         let now = Utc::now().timestamp();

@@ -6,7 +6,6 @@ pub struct StarGiftInfo {
     pub gift_id: i64,
     pub stars: i64,
     pub sold_out: bool,
-    pub limited: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -21,6 +20,7 @@ pub use imp::{
 };
 
 #[cfg(not(feature = "mtproto-reauth"))]
+#[allow(clippy::unused_async)]
 pub async fn find_star_gift(_s: &FragmentSession, _q: &str) -> Result<StarGiftInfo, AppError> {
     Err(AppError::upstream(
         "MTPROTO_FEATURE_DISABLED",
@@ -29,6 +29,7 @@ pub async fn find_star_gift(_s: &FragmentSession, _q: &str) -> Result<StarGiftIn
 }
 
 #[cfg(not(feature = "mtproto-reauth"))]
+#[allow(clippy::unused_async)]
 pub async fn inspect_account(_s: &FragmentSession) -> Result<TgAccountState, AppError> {
     Err(AppError::upstream(
         "MTPROTO_FEATURE_DISABLED",
@@ -37,6 +38,7 @@ pub async fn inspect_account(_s: &FragmentSession) -> Result<TgAccountState, App
 }
 
 #[cfg(not(feature = "mtproto-reauth"))]
+#[allow(clippy::unused_async)]
 pub async fn validate_recipient(_s: &FragmentSession, _u: &str) -> Result<(), AppError> {
     Err(AppError::upstream(
         "MTPROTO_FEATURE_DISABLED",
@@ -45,6 +47,7 @@ pub async fn validate_recipient(_s: &FragmentSession, _u: &str) -> Result<(), Ap
 }
 
 #[cfg(not(feature = "mtproto-reauth"))]
+#[allow(clippy::unused_async)]
 pub async fn send_star_gift(
     _s: &FragmentSession,
     _r: &str,
@@ -58,6 +61,7 @@ pub async fn send_star_gift(
 }
 
 #[cfg(not(feature = "mtproto-reauth"))]
+#[allow(clippy::unused_async)]
 pub async fn wait_for_stars_balance(
     _s: &FragmentSession,
     _required_stars: i64,
@@ -81,7 +85,7 @@ mod imp {
     use crate::error::AppError;
     use crate::fragment::FragmentSession;
 
-    /// Connects an authorized MTProto client for the session.
+    /// Connects an authorized `MTProto` client for the session.
     pub async fn connect_client(session: &FragmentSession) -> Result<Client, AppError> {
         let mt = session.cfg.mtproto_config().ok_or_else(|| {
             AppError::bad_request(
@@ -138,7 +142,6 @@ mod imp {
                     gift_id: g.id,
                     stars: g.stars,
                     sold_out: g.sold_out,
-                    limited: g.limited,
                 });
             }
         }
@@ -147,7 +150,7 @@ mod imp {
         )))
     }
 
-    /// Fetches the MTProto account's `@username` and current Stars balance.
+    /// Fetches the `MTProto` account's `@username` and current Stars balance.
     pub async fn inspect_account(session: &FragmentSession) -> Result<TgAccountState, AppError> {
         let client = connect_client(session).await?;
         let me = client
@@ -184,7 +187,7 @@ mod imp {
         Ok(())
     }
 
-    /// Sends a Telegram Star Gift directly from the MTProto account's Stars balance.
+    /// Sends a Telegram Star Gift directly from the `MTProto` account's Stars balance.
     pub async fn send_star_gift(
         session: &FragmentSession,
         recipient: &str,
