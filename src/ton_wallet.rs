@@ -1,23 +1,24 @@
 use std::str::FromStr;
 
 use base64::Engine;
-use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
+use base64::engine::general_purpose::STANDARD;
 use chrono::Utc;
 use ed25519_dalek::{Signer, SigningKey};
 use hmac::{Hmac, Mac};
 use pbkdf2::pbkdf2_hmac;
 use sha2::{Digest, Sha256, Sha512};
-use ton::ton_wallet::{TonWallet, WalletVersion};
+use ton::block_tlb::{CommonMsgInfoInt, Msg, StateInit};
+use ton::ton_wallet::{KeyPair, TonWallet, WalletVersion};
 use ton_core::cell::TonCell;
 use ton_core::traits::tlb::TLB;
-use ton_core::types::{KeyPair, TonAddress, TxLtv2};
+use ton_core::types::TonAddress;
+use ton_core::types::tlb_core::TLBCoins;
 
 use crate::error::AppError;
 
 pub const MAX_V4R2_BATCH: usize = 4;
 pub const VALID_UNTIL_TTL_SECS: u32 = 60;
 const TEP62_TRANSFER_OP: u32 = 0x5fcc_3d14;
-const DEFAULT_SEND_MODE: u8 = 3;
 
 #[derive(Debug, Clone)]
 pub struct OutTransfer {
@@ -31,7 +32,6 @@ pub struct OutTransfer {
 pub struct SignedExternalBoc {
     pub boc_bytes: Vec<u8>,
     pub boc_hash: String,
-    pub seqno: u32,
     pub valid_until: u32,
 }
 
@@ -61,13 +61,16 @@ impl WalletHandle {
         let seed = derive_ton_seed(mnemonic)?;
         let signing_key = SigningKey::from_bytes(&seed);
         let pub_bytes = signing_key.verifying_key().to_bytes();
+        let mut kp_bytes = [0_u8; 64];
+        kp_bytes[..32].copy_from_slice(&seed);
+        kp_bytes[32..].copy_from_slice(&pub_bytes);
         let key_pair = KeyPair {
-            public_key: pub_bytes.to_vec(),
-            secret_key: seed.to_vec(),
+            public_key: pub_bytes,
+            secret_key: kp_bytes,
         };
         let wallet = TonWallet::new(WalletVersion::V4R2, key_pair)
             .map_err(|e| AppError::Internal(format!("wallet {name} derive failed: {e}")))?;
-        let address = wallet.address().clone();
+        let address = wallet.address;
         let address_str = address.to_string();
         Ok(Self {
             name,
@@ -80,10 +83,16 @@ impl WalletHandle {
 
     /// Returns base64-encoded `StateInit` BOC for TON Connect `ton_proof` and `seqno == 0`.
     pub fn state_init_b64(&self) -> Result<String, AppError> {
-        let state_init = self
-            .wallet
-            .state_init()
-            .map_err(|e| AppError::Internal(format!("state_init failed: {e}")))?;
+        let code = WalletVersion::get_code(WalletVersion::V4R2)
+            .map_err(|e| AppError::Internal(format!("v4r2 code failed: {e}")))?
+            .clone();
+        let data = WalletVersion::get_default_data(
+            WalletVersion::V4R2,
+            &self.wallet.key_pair,
+            self.wallet.wallet_id,
+        )
+        .map_err(|e| AppError::Internal(format!("v4r2 data failed: {e}")))?;
+        let state_init = StateInit::new(code, data);
         let boc = state_init
             .to_boc()
             .map_err(|e| AppError::Internal(format!("state_init to_boc failed: {e}")))?;
@@ -120,17 +129,12 @@ impl WalletHandle {
         Ok(SignedExternalBoc {
             boc_bytes,
             boc_hash,
-            seqno,
             valid_until,
         })
     }
 
     /// Signs a TON Connect 2.0 `ton_proof` challenge for Fragment wallet binding.
-    pub fn sign_ton_proof(
-        &self,
-        domain: &str,
-        payload: &str,
-    ) -> Result<TonProofSignature, AppError> {
+    pub fn sign_ton_proof(&self, domain: &str, payload: &str) -> Result<TonProofSignature, AppError> {
         let timestamp = Utc::now().timestamp() as u64;
         let msg_hash = build_ton_proof_digest(&self.address, domain, timestamp, payload)?;
         let sig = self.signing_key.sign(&msg_hash);
@@ -164,17 +168,19 @@ pub fn build_tep62_transfer_body(
     builder
         .write_num(&query_id, 64)
         .map_err(|e| AppError::Internal(format!("write query_id failed: {e}")))?;
-    builder
-        .write_address(new_owner)
+    new_owner
+        .to_msg_address()
+        .write_to(&mut builder)
         .map_err(|e| AppError::Internal(format!("write new_owner failed: {e}")))?;
-    builder
-        .write_address(response_dest)
+    response_dest
+        .to_msg_address()
+        .write_to(&mut builder)
         .map_err(|e| AppError::Internal(format!("write response_dest failed: {e}")))?;
     builder
         .write_bit(false)
         .map_err(|e| AppError::Internal(format!("write custom_payload bit failed: {e}")))?;
-    builder
-        .write_coins(1)
+    TLBCoins::ONE
+        .write_to(&mut builder)
         .map_err(|e| AppError::Internal(format!("write forward_amount failed: {e}")))?;
     builder
         .write_bit(false)
@@ -197,7 +203,7 @@ pub fn build_comment_payload(comment: &str) -> Result<Option<TonCell>, AppError>
         .write_num(&0_u32, 32)
         .map_err(|e| AppError::Internal(format!("write comment op failed: {e}")))?;
     builder
-        .write_bytes(comment.as_bytes())
+        .write_bits(comment.as_bytes(), comment.len() * 8)
         .map_err(|e| AppError::Internal(format!("write comment bytes failed: {e}")))?;
     let cell = builder
         .build()
@@ -208,44 +214,20 @@ pub fn build_comment_payload(comment: &str) -> Result<Option<TonCell>, AppError>
 /// Parses a TON address string in raw or base64url format.
 pub fn parse_ton_address(raw: &str) -> Result<TonAddress, AppError> {
     TonAddress::from_str(raw.trim()).map_err(|e| {
-        AppError::bad_request(
-            "INVALID_TON_ADDRESS",
-            format!("invalid address '{raw}': {e}"),
-        )
+        AppError::bad_request("INVALID_TON_ADDRESS", format!("invalid address '{raw}': {e}"))
     })
 }
 
-fn build_internal_msg(tx: &OutTransfer) -> Result<(u8, TonCell), AppError> {
-    let mut builder = TonCell::builder();
-    builder
-        .write_bit(false)
-        .and_then(|b| b.write_bit(true))
-        .and_then(|b| b.write_bit(tx.bounce))
-        .and_then(|b| b.write_bit(false))
-        .and_then(|b| b.write_num(&0_u8, 2))
-        .and_then(|b| b.write_address(&tx.destination))
-        .and_then(|b| b.write_coins(tx.amount_nano))
-        .and_then(|b| b.write_bit(false))
-        .and_then(|b| b.write_coins(0))
-        .and_then(|b| b.write_coins(0))
-        .and_then(|b| b.write_num(&TxLtv2::default().lt, 64))
-        .and_then(|b| b.write_num(&0_u32, 32))
-        .and_then(|b| b.write_bit(false))
-        .map_err(|e| AppError::Internal(format!("write internal msg header failed: {e}")))?;
-    if let Some(body) = &tx.payload {
-        builder
-            .write_bit(true)
-            .and_then(|b| b.write_ref(body.clone().into()))
-            .map_err(|e| AppError::Internal(format!("attach payload ref failed: {e}")))?;
-    } else {
-        builder
-            .write_bit(false)
-            .map_err(|e| AppError::Internal(format!("write empty body bit failed: {e}")))?;
-    }
-    let cell = builder
-        .build()
-        .map_err(|e| AppError::Internal(format!("build internal msg cell failed: {e}")))?;
-    Ok((DEFAULT_SEND_MODE, cell))
+fn build_internal_msg(tx: &OutTransfer) -> Result<TonCell, AppError> {
+    let mut info = CommonMsgInfoInt::new(
+        tx.destination.to_msg_address(),
+        TLBCoins::new(u128::from(tx.amount_nano)),
+    );
+    info.bounce = tx.bounce;
+    let body = tx.payload.clone().unwrap_or_default();
+    Msg::new(info, body)
+        .to_cell()
+        .map_err(|e| AppError::Internal(format!("build internal msg failed: {e}")))
 }
 
 fn derive_ton_seed(mnemonic: &str) -> Result<[u8; 32], AppError> {
@@ -276,8 +258,8 @@ fn build_ton_proof_digest(
 ) -> Result<[u8; 32], AppError> {
     let mut msg = Vec::with_capacity(128);
     msg.extend_from_slice(b"ton-proof-item-v2/");
-    msg.extend_from_slice(&addr.workchain().to_be_bytes());
-    msg.extend_from_slice(addr.hash_part());
+    msg.extend_from_slice(&addr.workchain.to_be_bytes());
+    msg.extend_from_slice(addr.hash.as_slice());
     msg.extend_from_slice(&(domain.len() as u32).to_le_bytes());
     msg.extend_from_slice(domain.as_bytes());
     msg.extend_from_slice(&timestamp.to_le_bytes());
@@ -289,12 +271,6 @@ fn build_ton_proof_digest(
     full.extend_from_slice(b"ton-connect");
     full.extend_from_slice(&inner_hash);
     Ok(Sha256::digest(&full).into())
-}
-
-/// Encodes raw bytes as URL-safe unpadded base64 (useful for TON hashes/BOCs).
-#[must_use]
-pub fn encode_b64_url(bytes: &[u8]) -> String {
-    URL_SAFE_NO_PAD.encode(bytes)
 }
 
 #[cfg(test)]
@@ -323,7 +299,7 @@ mod tests {
     fn rejects_batch_larger_than_four() -> Result<(), Box<dyn std::error::Error>> {
         let w = WalletHandle::from_mnemonic("w1".to_owned(), TEST_MNEMONIC)?;
         let tx = OutTransfer {
-            destination: w.address.clone(),
+            destination: w.address,
             amount_nano: 1_000_000,
             bounce: false,
             payload: None,

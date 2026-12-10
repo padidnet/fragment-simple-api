@@ -109,7 +109,7 @@ fn build_ton_proof_fields(
 ) -> Result<(String, String), AppError> {
     let signed = wallet.sign_ton_proof(FRAGMENT_DOMAIN, payload)?;
     let account = json!({
-        "address": wallet.address.to_raw(),
+        "address": wallet.address.to_hex(),
         "chain": "-239",
         "walletStateInit": signed.state_init_b64,
         "publicKey": wallet.public_key_hex(),

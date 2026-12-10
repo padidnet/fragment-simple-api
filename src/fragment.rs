@@ -15,7 +15,7 @@ use crate::fragment_html::{
     format_cookie_header, is_hash_error,
 };
 use crate::fragment_session::build_fragment_session;
-pub use crate::fragment_session::{FragmentSession, SessionRuntimeState, has_mtproto_reauth};
+pub use crate::fragment_session::{FragmentSession, has_mtproto_reauth};
 use crate::mtproto_reauth;
 
 pub const FRAGMENT_BASE_URL: &str = "https://fragment.com";

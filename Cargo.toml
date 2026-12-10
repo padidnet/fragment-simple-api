@@ -37,7 +37,7 @@ tower-http = { version = "0.6", features = ["trace", "timeout", "cors"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 uuid = { version = "1", features = ["v4"] }
-wreq = { version = "0.16", features = ["cookies", "socks", "json"] }
+wreq = { version = "0.16", features = ["cookies", "socks", "json", "form"] }
 wreq-util = "0.2"
 
 [lints.rust]

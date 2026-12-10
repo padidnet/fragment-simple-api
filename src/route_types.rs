@@ -67,7 +67,7 @@ pub struct PriceResponse {
     pub total: f64,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 pub struct PurchaseRequest {
     pub product_type: String,
     pub recipient: String,

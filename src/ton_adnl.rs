@@ -4,8 +4,11 @@ use std::time::Duration;
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
+use ton::block_tlb::MaybeAccount;
 use ton::lite_client::LiteClient;
-use ton::net_config::{LiteServerId, LiteServerNetConfig, TonNetConfig};
+use ton::net_config::{LiteEndpoint, LiteID, TonNetConfig};
+use ton::ton_wallet::WalletV4Data;
+use ton_core::traits::tlb::TLB;
 use ton_core::types::TonAddress;
 use tracing::warn;
 
@@ -38,23 +41,24 @@ pub struct AdnlPool {
 impl AdnlPool {
     /// Connects to TON mainnet and/or custom ADNL liteservers from `TonConfig`.
     pub async fn connect(cfg: &TonConfig) -> Result<Self, AppError> {
-        let mut net_cfg = if cfg.use_default_mainnet {
-            TonNetConfig::new_default(false)
-                .map_err(|e| AppError::Internal(format!("load mainnet config failed: {e}")))?
-        } else {
-            TonNetConfig::default()
-        };
-        for ls in &cfg.liteservers {
-            net_cfg.liteservers.push(parse_liteserver(ls)?);
+        let mut net_cfg = TonNetConfig::new_default(true)
+            .map_err(|e| AppError::Internal(format!("load mainnet config failed: {e}")))?;
+        if !cfg.use_default_mainnet {
+            net_cfg.lite_endpoints.clear();
         }
-        if net_cfg.liteservers.is_empty() {
+        for ls in &cfg.liteservers {
+            net_cfg.lite_endpoints.push(parse_liteserver(ls)?);
+        }
+        if net_cfg.lite_endpoints.is_empty() {
             return Err(AppError::bad_request(
                 "NO_LITESERVERS",
                 "no TON ADNL liteservers configured",
             ));
         }
-        let client = LiteClient::builder()
-            .with_net_config(net_cfg)
+        let builder = LiteClient::builder()
+            .map_err(|e| AppError::Internal(format!("LiteClient builder failed: {e}")))?
+            .with_net_config(net_cfg);
+        let client = builder
             .build()
             .await
             .map_err(|e| AppError::Internal(format!("LiteClient connect failed: {e}")))?;
@@ -63,35 +67,40 @@ impl AdnlPool {
         })
     }
 
-    /// Checks whether at least one ADNL liteserver responds to `get_masterchain_info`.
+    /// Checks whether at least one ADNL liteserver responds to `get_mc_info`.
     pub async fn health_check(&self) -> bool {
-        self.client.get_masterchain_info().await.is_ok()
+        self.client.get_mc_info().await.is_ok()
     }
 
     /// Fetches balance, active flag, `seqno`, and last tx metadata for `addr`.
-    pub async fn get_account_snapshot(
-        &self,
-        addr: &TonAddress,
-    ) -> Result<AccountSnapshot, AppError> {
-        let state = self
+    pub async fn get_account_snapshot(&self, addr: &TonAddress) -> Result<AccountSnapshot, AppError> {
+        let mc = self
+            .retry_adnl("get_mc_info", || async { self.client.get_mc_info().await })
+            .await?;
+        let state: MaybeAccount = self
             .retry_adnl("get_account_state", || async {
-                self.client.get_account_state(addr).await
+                self.client
+                    .get_account_state(addr, mc.last.seqno, None)
+                    .await
             })
             .await?;
-        let seqno = if state.is_active() {
-            self.fetch_seqno_inner(addr).await.unwrap_or(0)
-        } else {
-            0
-        };
+        let is_active = state.as_active().is_some();
+        let balance_nano = state
+            .get_balance()
+            .and_then(|c| c.to_u64().ok())
+            .unwrap_or(0) as i64;
+        let seqno = state
+            .get_data()
+            .and_then(|cell| WalletV4Data::from_cell(cell).ok())
+            .map_or(0, |d| d.seqno);
+        let last_tx_lt = state.as_account().map(|a| a.storage.last_tx_lt as i64);
         Ok(AccountSnapshot {
             address: addr.to_string(),
-            balance_nano: state.balance() as i64,
+            balance_nano,
             seqno,
-            is_active: state.is_active(),
-            last_tx_lt: state.last_transaction_id().map(|id| id.lt as i64),
-            last_tx_hash: state
-                .last_transaction_id()
-                .map(|id| hex::encode(id.hash.as_slice())),
+            is_active,
+            last_tx_lt,
+            last_tx_hash: last_tx_lt.map(|lt| format!("{addr}:{lt}")),
         })
     }
 
@@ -104,9 +113,9 @@ impl AdnlPool {
     /// Broadcasts a signed external message BOC to TON ADNL liteservers.
     pub async fn send_raw_boc(&self, boc_bytes: &[u8]) -> Result<(), AppError> {
         let payload = boc_bytes.to_vec();
-        self.retry_adnl("send_raw_message", || {
+        self.retry_adnl("send_msg", || {
             let bytes = payload.clone();
-            async move { self.client.send_raw_message(&bytes).await }
+            async move { self.client.send_msg(bytes, None).await }
         })
         .await
         .map(|_| ())
@@ -148,20 +157,6 @@ impl AdnlPool {
         Ok(None)
     }
 
-    async fn fetch_seqno_inner(&self, addr: &TonAddress) -> Result<u32, AppError> {
-        let res = self
-            .retry_adnl("run_get_method(seqno)", || async {
-                self.client.run_get_method(addr, "seqno", &[]).await
-            })
-            .await?;
-        let seqno = res
-            .stack()
-            .first()
-            .and_then(|item| item.as_int())
-            .unwrap_or(0);
-        Ok(seqno as u32)
-    }
-
     async fn retry_adnl<F, Fut, T, E>(&self, op: &str, mut f: F) -> Result<T, AppError>
     where
         F: FnMut() -> Fut,
@@ -186,7 +181,7 @@ impl AdnlPool {
     }
 }
 
-fn parse_liteserver(ls: &LiteServerConfig) -> Result<LiteServerNetConfig, AppError> {
+fn parse_liteserver(ls: &LiteServerConfig) -> Result<LiteEndpoint, AppError> {
     let ip: Ipv4Addr = match ls.ip.parse::<IpAddr>() {
         Ok(IpAddr::V4(v4)) => v4,
         _ => {
@@ -199,15 +194,18 @@ fn parse_liteserver(ls: &LiteServerConfig) -> Result<LiteServerNetConfig, AppErr
     let key_bytes = STANDARD
         .decode(ls.public_key.trim())
         .map_err(|e| AppError::bad_request("CONFIG_INVALID", format!("bad pubkey: {e}")))?;
-    let key_arr: [u8; 32] = key_bytes
-        .try_into()
-        .map_err(|_| AppError::bad_request("CONFIG_INVALID", "liteserver key must be 32 bytes"))?;
-    Ok(LiteServerNetConfig {
+    if key_bytes.len() != 32 {
+        return Err(AppError::bad_request(
+            "CONFIG_INVALID",
+            "liteserver key must be 32 bytes",
+        ));
+    }
+    Ok(LiteEndpoint {
         ip: i32::from_be_bytes(ip.octets()),
         port: ls.port,
-        id: LiteServerId {
-            key_type: "pub.ed25519".to_owned(),
-            key: key_arr,
+        id: LiteID {
+            config_type: serde_json::json!("pub.ed25519"),
+            key: ls.public_key.trim().to_owned(),
         },
     })
 }

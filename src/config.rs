@@ -8,9 +8,8 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 
 pub use crate::config_types::{
-    AlertLevel, AlertsConfig, LiteServerConfig, MtprotoAuthConfig, NANOTON_PER_TON, PoolingConfig,
-    QueueConfig, RoutingStrategy, RuntimeConfig, ServerConfig, SessionConfig, TonConfig,
-    WalletConfig, WalletRole, nano_to_ton, ton_to_nano,
+    AlertLevel, LiteServerConfig, RoutingStrategy, RuntimeConfig, SessionConfig, TonConfig,
+    WalletRole, nano_to_ton, ton_to_nano,
 };
 use crate::error::AppError;
 

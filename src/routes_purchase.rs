@@ -235,9 +235,10 @@ async fn create_quote_and_insert(
     pt: ProductType,
     hide_name: bool,
 ) -> Result<(OrderRow, bool), AppError> {
+    let recipient = req.recipient.clone();
     let params = PurchaseParams {
         product_type: pt,
-        recipient: &req.recipient,
+        recipient: &recipient,
         quantity: req.quantity.as_deref(),
         months: req.months,
         amount: req.amount.as_deref(),

@@ -104,16 +104,15 @@ async fn reconcile_still_pending(
     order: &OrderRow,
     addr: &ton_core::types::TonAddress,
     seqno: u32,
-    boc_hash: &str,
+    _boc_hash: &str,
 ) -> Result<(), AppError> {
     let wait_secs = remaining_boc_wait_secs(order);
-    if wait_secs > 0 {
-        if let Some(tx_id) = adnl
+    if wait_secs > 0
+        && let Some(tx_id) = adnl
             .wait_seqno_advance(addr, seqno, Duration::from_secs(wait_secs as u64))
             .await?
-        {
-            return mark_recovered_confirmed(db, order, &tx_id).await;
-        }
+    {
+        return mark_recovered_confirmed(db, order, &tx_id).await;
     }
     let fallback = if order.gift_step >= 2 {
         OrderStatus::Step1Confirmed
