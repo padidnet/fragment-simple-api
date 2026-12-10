@@ -1,0 +1,11 @@
+/target/
+/dist/
+config.toml
+*.db
+*.db-wal
+*.db-shm
+*.session
+/sessions/
+.env
+*.tar.gz
+*.sha256

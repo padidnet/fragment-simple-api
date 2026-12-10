@@ -1,0 +1,71 @@
+[server]
+bind = "0.0.0.0:8080"
+secret = "sk_live_change_me"
+routing = "priority"                        # "priority" or "round_robin"
+db_path = "./fragment-simple-api.db"
+default_anonymous = true                    # Hide sender name by default on all Fragment & Telegram orders
+
+[ton]
+use_default_mainnet = true
+# Optional private/custom ADNL liteservers (supplements or replaces default mainnet)
+# [[ton.liteservers]]
+# ip = "1.2.3.4"
+# port = 12345
+# public_key = "base64_encoded_32_byte_pubkey="
+
+[queue]
+allow_pending_on_low_balance = true
+pending_ttl_sec = 1800
+balance_poll_ms = 2500
+batch_wait_ms = 300
+max_retries = 5
+
+[pooling]
+enabled = true
+min_sweep_ton = 0.25
+max_orders_per_plan = 12
+sweep_gas_buffer_ton = 0.015
+
+[alerts]
+enabled = true
+bot_token = "123456789:AAH_REPLACE_WITH_BOT_TOKEN"
+chat_ids = [111222333]
+level = "warn"                              # "debug" | "info" | "warn" | "error"
+cooldown_sec = 300
+
+# Fragment & Telegram Sessions ("Checkout Clerks")
+# Supports Fragment cookies, direct Telegram MTProto fields, or both:
+# - Fragment cookies handle Stars, Premium, Ads, and Fragment NFT Gifts.
+# - Direct MTProto fields enable automatic Fragment re-auth AND native Telegram Star Gifts.
+[[sessions]]
+name = "uk-main"
+enabled = true
+stel_ssid = "replace_with_stel_ssid"
+stel_token = "replace_with_stel_token"
+stel_dt = "0"
+bound_wallet = "gift-bound-uk"
+proxy = "socks5h://user:pass@1.2.3.4:1080"
+browser_profile = "chrome_137"
+# Direct MTProto configuration on the session (optional):
+# mtproto_reauth = true
+# api_id = 123456
+# api_hash = "0123456789abcdef0123456789abcdef"
+# session_file = "./sessions/uk-main.session"
+# phone = "+447700900000"
+
+# TON Wallets ("Cashiers") — V4R2
+[[wallets]]
+name = "gift-bound-uk"
+role = "bound"                              # "payout" | "bound" | "both"
+pool = false
+mnemonic = "word1 word2 word3 word4 word5 word6 word7 word8 word9 word10 word11 word12 word13 word14 word15 word16 word17 word18 word19 word20 word21 word22 word23 word24"
+reserve_ton = 0.1
+warn_below_ton = 0.3
+
+[[wallets]]
+name = "payout-1"
+role = "payout"
+pool = true
+mnemonic = "word1 word2 word3 word4 word5 word6 word7 word8 word9 word10 word11 word12 word13 word14 word15 word16 word17 word18 word19 word20 word21 word22 word23 word24"
+reserve_ton = 0.1
+warn_below_ton = 2.0

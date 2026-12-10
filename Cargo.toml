@@ -1,0 +1,67 @@
+[package]
+name = "fragment-simple-api"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+license = "MIT"
+repository = "https://github.com/padidnet/fragment-simple-api"
+description = "High-throughput, single-binary Rust REST API for Fragment.com automation over native TON ADNL"
+
+[features]
+default = ["mtproto-reauth"]
+mtproto-reauth = ["dep:grammers-client", "dep:grammers-session", "dep:grammers-tl-types"]
+
+[dependencies]
+arc-swap = "1"
+axum = "0.8"
+base64 = "0.22"
+chrono = { version = "0.4", features = ["serde"] }
+ed25519-dalek = "2"
+grammers-client = { version = "0.7", optional = true }
+grammers-session = { version = "0.7", optional = true }
+grammers-tl-types = { version = "0.7", optional = true }
+hex = "0.4"
+hmac = "0.12"
+pbkdf2 = "0.12"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+sqlx = { version = "0.8", features = ["sqlite", "runtime-tokio", "migrate"] }
+subtle = "2.6"
+thiserror = "2"
+tokio = { version = "1", features = ["full"] }
+toml = "0.8"
+ton = { version = "0.4", features = ["lite-client"] }
+ton_core = "0.3"
+tower-http = { version = "0.6", features = ["trace", "timeout", "cors"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
+uuid = { version = "1", features = ["v4"] }
+wreq = { version = "0.16", features = ["cookies", "socks", "json"] }
+wreq-util = "0.2"
+
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+nursery = { level = "warn", priority = -1 }
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+unimplemented = "deny"
+dbg_macro = "deny"
+print_stdout = "deny"
+print_stderr = "deny"
+
+# Sensible style exceptions for async services and fixed-point conversions
+module_name_repetitions = "allow"
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+significant_drop_tightening = "allow"
+future_not_send = "allow"
+cast_possible_truncation = "allow"
+cast_sign_loss = "allow"
+cast_possible_wrap = "allow"
+cast_precision_loss = "allow"

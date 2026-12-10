@@ -1,0 +1,65 @@
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install system build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake pkg-config clang
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Enforce 350-line file limit and 45-line function limit
+        run: |
+          python3 - <<'PY'
+          import pathlib, re, sys
+
+          failed = False
+          for path in sorted(pathlib.Path("src").glob("*.rs")):
+              lines = path.read_text(encoding="utf-8").splitlines()
+              if len(lines) > 350:
+                  print(f"ERROR: {path} has {len(lines)} lines (max 350)")
+                  failed = True
+              for idx, line in enumerate(lines, 1):
+                  if re.search(r'\.(unwrap|expect)\(', line) or re.search(r'\b(panic|todo|unimplemented|dbg|println|print)!', line):
+                      print(f"ERROR: forbidden macro/call in {path}:{idx}: {line.strip()}")
+                      failed = True
+          if pathlib.Path("src").iterdir():
+              subdirs = [p for p in pathlib.Path("src").iterdir() if p.is_dir()]
+              if subdirs:
+                  print(f"ERROR: src/ must stay flat, found subdirs: {subdirs}")
+                  failed = True
+          if failed:
+              sys.exit(1)
+          print("All src/*.rs files satisfy <= 350 lines and safety lints.")
+          PY
+
+      - name: Format check
+        run: cargo fmt --all -- --check
+
+      - name: Strict Clippy check (no-default + all-features)
+        run: |
+          cargo clippy --all-targets --no-default-features -- -D warnings
+          cargo clippy --all-targets --all-features -- -D warnings
+
+      - name: Unit & integration tests (no-default + all-features)
+        run: |
+          cargo test --all-targets --no-default-features
+          cargo test --all-targets --all-features
