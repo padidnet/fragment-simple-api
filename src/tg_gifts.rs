@@ -262,7 +262,10 @@ mod imp {
             .map_err(|e| {
                 AppError::upstream("TG_SEND_STARS", format!("sendStarsForm failed: {e}"))
             })?;
-        info!(recipient, gift_id, hide_name, form_id, "delivered Telegram Star Gift");
+        info!(
+            recipient,
+            gift_id, hide_name, form_id, "delivered Telegram Star Gift"
+        );
         Ok(format!("tg_stars_form:{form_id}"))
     }
 

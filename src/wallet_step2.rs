@@ -37,7 +37,9 @@ pub async fn deliver_telegram_gift_step2(pool: &WalletPool, order: &OrderRow) {
         return handle_job_failure(pool, &order.id, &err).await;
     }
     if !matches!(
-        pool.db.lock_tg_gift_sending(&order.id, OrderStatus::Queued).await,
+        pool.db
+            .lock_tg_gift_sending(&order.id, OrderStatus::Queued)
+            .await,
         Ok(true)
     ) {
         return;
@@ -50,7 +52,11 @@ async fn execute_tg_gift_send(
     session: &crate::fragment::FragmentSession,
     order: &OrderRow,
 ) {
-    let gift_id = order.gift_name.as_deref().and_then(|s| s.parse().ok()).unwrap_or(0);
+    let gift_id = order
+        .gift_name
+        .as_deref()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(0);
     let hide = order.hide_name != 0;
     match tg_gifts::send_star_gift(session, &order.recipient, gift_id, hide).await {
         Ok(tg_tx_id) => {

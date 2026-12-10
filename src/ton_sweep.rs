@@ -292,7 +292,10 @@ impl LiquidityCoordinator {
         } else {
             None
         };
-        if self.try_dispatch_hub_job(hub, &order, bound_gas.clone()).await? {
+        if self
+            .try_dispatch_hub_job(hub, &order, bound_gas.clone())
+            .await?
+        {
             return Ok(());
         }
         if let Some(bw) = bound_gas {
@@ -326,7 +329,12 @@ impl LiquidityCoordinator {
                 is_gift_step2: false,
                 bound_gas_wallet: bound_gas,
             };
-            if self.pool.dispatch_to_wallet(&hub.handle.name, job).await.is_ok() {
+            if self
+                .pool
+                .dispatch_to_wallet(&hub.handle.name, job)
+                .await
+                .is_ok()
+            {
                 return Ok(true);
             }
         }

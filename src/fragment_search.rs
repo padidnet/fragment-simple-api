@@ -28,7 +28,10 @@ pub async fn search_product(
         }
         ProductType::Gift => {
             let resp = fragment
-                .post_rpc(session, &[("method", "searchCollectibles"), ("query", query)])
+                .post_rpc(
+                    session,
+                    &[("method", "searchCollectibles"), ("query", query)],
+                )
                 .await?;
             Ok((None, Some(parse_found_gift(query, &resp))))
         }
@@ -63,7 +66,10 @@ async fn search_telegram_gift(
         None,
         Some(FoundGift {
             slug: info.gift_id.to_string(),
-            title: format!("Telegram Star Gift #{} ({} Stars)", info.gift_id, info.stars),
+            title: format!(
+                "Telegram Star Gift #{} ({} Stars)",
+                info.gift_id, info.stars
+            ),
             price_ton,
             available: !info.sold_out,
         }),

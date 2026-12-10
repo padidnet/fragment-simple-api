@@ -236,7 +236,10 @@ async fn retry_single_order(
             .await;
         alerts.error(
             format!("max_retries:{}", order.id),
-            format!("Order {} failed after {} retries", order.id, order.retry_count),
+            format!(
+                "Order {} failed after {} retries",
+                order.id, order.retry_count
+            ),
         );
         return;
     }
