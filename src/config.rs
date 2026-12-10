@@ -235,8 +235,15 @@ mod tests {
             );
         assert!(RuntimeConfig::from_toml_str(&raw).is_err());
 
-        let with_direct_mtproto = format!(
-            "{raw}\napi_id = 123456\napi_hash = \"abc\"\nsession_file = \"./s.session\"\nphone = \"+15550001111\"\n"
+        let with_direct_mtproto = raw.replace(
+            "stel_dt = \"0\"",
+            concat!(
+                "stel_dt = \"0\"\n",
+                "api_id = 123456\n",
+                "api_hash = \"abc\"\n",
+                "session_file = \"./s.json\"\n",
+                "phone = \"+15550001111\"",
+            ),
         );
         let parsed = RuntimeConfig::from_toml_str(&with_direct_mtproto)?;
         assert!(parsed.server.default_anonymous);
