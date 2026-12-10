@@ -60,7 +60,6 @@ impl AdnlPool {
             .with_net_config(net_cfg);
         let client = builder
             .build()
-            .await
             .map_err(|e| AppError::Internal(format!("LiteClient connect failed: {e}")))?;
         Ok(Self {
             client: Arc::new(client),

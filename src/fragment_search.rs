@@ -59,7 +59,7 @@ async fn search_telegram_gift(
         gift_name: None,
         hide_name: true,
     };
-    let price_ton = quote_price(fragment, &mt_session, &stars_params)
+    let price_ton = Box::pin(quote_price(fragment, &mt_session, &stars_params))
         .await
         .map_or(0.0, |q| nano_to_ton(q.price_nano));
     Ok((

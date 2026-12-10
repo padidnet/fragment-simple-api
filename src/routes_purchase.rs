@@ -235,31 +235,34 @@ async fn create_quote_and_insert(
     pt: ProductType,
     hide_name: bool,
 ) -> Result<(OrderRow, bool), AppError> {
-    let recipient = req.recipient.clone();
-    let params = PurchaseParams {
-        product_type: pt,
-        recipient: &recipient,
-        quantity: req.quantity.as_deref(),
-        months: req.months,
-        amount: req.amount.as_deref(),
-        gift_name: req.gift_name.as_deref(),
-        hide_name,
+    let (link, meta) = {
+        let params = PurchaseParams {
+            product_type: pt,
+            recipient: &req.recipient,
+            quantity: req.quantity.as_deref(),
+            months: req.months,
+            amount: req.amount.as_deref(),
+            gift_name: req.gift_name.as_deref(),
+            hide_name,
+        };
+        let link = init_and_get_link(&state.fragment, session, &params).await?;
+        let (item_name, item_quantity) = describe_item(&params);
+        (link, (item_name, item_quantity, hide_name))
     };
-    let link = init_and_get_link(&state.fragment, session, &params).await?;
     let ttl = state.config.get().queue.pending_ttl_sec as i64;
-    let new_order = build_new_order(req, pt, &params, &session.cfg.name, link, ttl);
+    let new_order = build_new_order(req, pt, meta, &session.cfg.name, link, ttl);
     state.db.insert_order_idempotent(&new_order).await
 }
 
 fn build_new_order(
     req: PurchaseRequest,
     pt: ProductType,
-    params: &PurchaseParams<'_>,
+    meta: (String, i64, bool),
     session_name: &str,
     link: FragmentPaymentLink,
     ttl: i64,
 ) -> NewOrderParams {
-    let (item_name, item_quantity) = describe_item(params);
+    let (item_name, item_quantity, hide_name) = meta;
     let gas_fee_nano = if pt == ProductType::Gift {
         80_000_000
     } else {
@@ -277,7 +280,7 @@ fn build_new_order(
         quantity_param: req.quantity.or(req.amount),
         months: req.months,
         gift_name: req.gift_name,
-        hide_name: params.hide_name,
+        hide_name,
         status: OrderStatus::Queued,
         session_name: Some(session_name.to_owned()),
         payment_dest: Some(link.destination),

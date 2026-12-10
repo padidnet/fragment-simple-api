@@ -174,17 +174,17 @@ pub fn build_tep62_transfer_body(
         .map_err(|e| AppError::Internal(format!("write query_id failed: {e}")))?;
     new_owner
         .to_msg_address()
-        .write_to(&mut builder)
+        .write(&mut builder)
         .map_err(|e| AppError::Internal(format!("write new_owner failed: {e}")))?;
     response_dest
         .to_msg_address()
-        .write_to(&mut builder)
+        .write(&mut builder)
         .map_err(|e| AppError::Internal(format!("write response_dest failed: {e}")))?;
     builder
         .write_bit(false)
         .map_err(|e| AppError::Internal(format!("write custom_payload bit failed: {e}")))?;
     TLBCoins::ONE
-        .write_to(&mut builder)
+        .write(&mut builder)
         .map_err(|e| AppError::Internal(format!("write forward_amount failed: {e}")))?;
     builder
         .write_bit(false)
@@ -231,7 +231,12 @@ fn build_internal_msg(tx: &OutTransfer) -> Result<TonCell, AppError> {
         TLBCoins::new(u128::from(tx.amount_nano)),
     );
     info.bounce = tx.bounce;
-    let body = tx.payload.clone().unwrap_or_default();
+    let body = match &tx.payload {
+        Some(cell) => cell.clone(),
+        None => TonCell::builder()
+            .build()
+            .map_err(|e| AppError::Internal(format!("empty cell failed: {e}")))?,
+    };
     Msg::new(info, body)
         .to_cell()
         .map_err(|e| AppError::Internal(format!("build internal msg failed: {e}")))
