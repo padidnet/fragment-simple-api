@@ -32,9 +32,9 @@ mod inner {
 
     use chrono::Utc;
     use grammers_client::Client;
-    use grammers_client::types::Peer;
-    use grammers_session::defs::PeerRef;
-    use grammers_tl_types as tl;
+    use grammers_client::message::Message;
+    use grammers_client::session::types::{PeerId, PeerRef};
+    use grammers_client::tl;
     use tracing::info;
     use wreq::Client as HttpClient;
 
@@ -113,16 +113,17 @@ mod inner {
     ) -> Result<(), AppError> {
         let conn = connect_mtproto(mt, session_name).await?;
         let service_chat = find_service_chat(&conn.client).await?;
-        confirm_latest_auth_button(&conn.client, &service_chat).await
+        confirm_latest_auth_button(&conn.client, service_chat).await
     }
 
-    async fn find_service_chat(client: &Client) -> Result<Peer, AppError> {
+    async fn find_service_chat(client: &Client) -> Result<PeerRef, AppError> {
         let mut dialogs = client.iter_dialogs();
+        let target = PeerId::user(TELEGRAM_SERVICE_ID);
         while let Some(dialog) = dialogs.next().await.map_err(|e| {
             AppError::upstream("MTPROTO_DIALOGS", format!("iter_dialogs failed: {e}"))
         })? {
-            if dialog.peer().id().bot_api_dialog_id() == TELEGRAM_SERVICE_ID {
-                return Ok(dialog.peer().clone());
+            if Some(dialog.peer_id()) == target {
+                return Ok(dialog.peer_ref());
             }
         }
         Err(AppError::upstream(
@@ -131,7 +132,7 @@ mod inner {
         ))
     }
 
-    async fn confirm_latest_auth_button(client: &Client, chat: &Peer) -> Result<(), AppError> {
+    async fn confirm_latest_auth_button(client: &Client, chat: PeerRef) -> Result<(), AppError> {
         for _ in 0..10_u8 {
             let mut msgs = client.iter_messages(chat).limit(5);
             while let Some(msg) = msgs.next().await.map_err(|e| {
@@ -151,13 +152,13 @@ mod inner {
 
     async fn try_accept_message_button(
         client: &Client,
-        chat: &Peer,
-        msg: &grammers_client::types::Message,
+        chat: PeerRef,
+        msg: &Message,
     ) -> Result<bool, AppError> {
         let Some(tl::enums::ReplyMarkup::ReplyInlineMarkup(markup)) = msg.reply_markup() else {
             return Ok(false);
         };
-        let peer: tl::enums::InputPeer = PeerRef::from(chat).into();
+        let peer = tl::enums::InputPeer::from(chat);
         for row in markup.rows {
             let tl::enums::KeyboardButtonRow::Row(r) = row;
             for btn in r.buttons {

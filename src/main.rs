@@ -20,6 +20,8 @@ mod routes;
 mod routes_history;
 mod routes_purchase;
 mod tg_gifts;
+#[cfg(feature = "mtproto-reauth")]
+mod tg_session;
 mod ton_adnl;
 mod ton_sweep;
 mod ton_sweep_plan;

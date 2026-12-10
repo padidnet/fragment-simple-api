@@ -77,24 +77,23 @@ pub async fn wait_for_stars_balance(
 
 #[cfg(feature = "mtproto-reauth")]
 mod imp {
+    use std::path::Path;
     use std::sync::Arc;
     use std::time::Duration;
 
-    use grammers_client::Client;
-    use grammers_mtsender::{SenderPool, SenderPoolHandle};
-    use grammers_session::defs::PeerRef;
-    use grammers_session::storages::SqliteSession;
-    use grammers_tl_types as tl;
+    use grammers_client::sender::SenderPoolFatHandle;
+    use grammers_client::{Client, SenderPool, tl};
     use tracing::info;
 
     use super::{StarGiftInfo, TgAccountState};
     use crate::config::MtprotoAuthConfig;
     use crate::error::AppError;
     use crate::fragment::FragmentSession;
+    use crate::tg_session::JsonSession;
 
     pub struct MtClient {
         pub client: Client,
-        handle: SenderPoolHandle,
+        handle: SenderPoolFatHandle,
     }
 
     impl Drop for MtClient {
@@ -108,11 +107,9 @@ mod imp {
         mt: &MtprotoAuthConfig,
         session_name: &str,
     ) -> Result<MtClient, AppError> {
-        let sess = Arc::new(SqliteSession::open(&mt.session_file).map_err(|e| {
-            AppError::Internal(format!("load MTProto session {}: {e}", mt.session_file))
-        })?);
-        let pool = SenderPool::new(Arc::clone(&sess), mt.api_id);
-        let client = Client::new(&pool);
+        let sess = Arc::new(JsonSession::load(Path::new(&mt.session_file))?);
+        let pool = SenderPool::new(sess, mt.api_id);
+        let client = Client::new(pool.handle.clone());
         let handle = pool.handle;
         tokio::spawn(pool.runner.run());
         let conn = MtClient { client, handle };
@@ -306,6 +303,13 @@ mod imp {
             .ok_or_else(|| {
                 AppError::unprocessable("RECIPIENT_INELIGIBLE", format!("@{clean} not found"))
             })?;
-        Ok(PeerRef::from(&chat).into())
+        let peer_ref = chat.to_ref().await.ok().flatten();
+        let Some(peer_ref) = peer_ref else {
+            return Err(AppError::unprocessable(
+                "RECIPIENT_INELIGIBLE",
+                format!("@{clean} has no peer ref"),
+            ));
+        };
+        Ok(tl::enums::InputPeer::from(peer_ref))
     }
 }
