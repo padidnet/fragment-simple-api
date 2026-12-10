@@ -50,7 +50,10 @@ pub fn build_router(state: AppState) -> Router {
         .route("/purchase", post(post_purchase))
         .route("/purchase/history", get(get_history))
         .route("/purchase/transaction/{id}", get(get_tx_by_id))
-        .route("/purchase/by-idempotency-key/{key}", get(get_tx_by_idempotency))
+        .route(
+            "/purchase/by-idempotency-key/{key}",
+            get(get_tx_by_idempotency),
+        )
         .route("/purchase/transaction/{id}/cancel", post(cancel_by_id))
         .route(
             "/purchase/by-idempotency-key/{key}/cancel",

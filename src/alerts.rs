@@ -39,7 +39,12 @@ impl AlertDispatcher {
     }
 
     /// Enqueues an alert without blocking callers; drops silently if the queue is full.
-    pub fn send(&self, level: AlertLevel, dedup_key: impl Into<String>, message: impl Into<String>) {
+    pub fn send(
+        &self,
+        level: AlertLevel,
+        dedup_key: impl Into<String>,
+        message: impl Into<String>,
+    ) {
         let event = AlertEvent {
             level,
             dedup_key: dedup_key.into(),
@@ -98,11 +103,18 @@ async fn run_alert_loop(config: ConfigHolder, mut rx: mpsc::Receiver<AlertEvent>
     let mut seen: HashMap<String, Instant> = HashMap::new();
     while let Some(event) = rx.recv().await {
         let cfg = config.get();
-        if !cfg.alerts.enabled || cfg.alerts.bot_token.is_empty() || cfg.alerts.chat_ids.is_empty() {
+        if !cfg.alerts.enabled || cfg.alerts.bot_token.is_empty() || cfg.alerts.chat_ids.is_empty()
+        {
             continue;
         }
         let cooldown = Duration::from_secs(cfg.alerts.cooldown_sec);
-        if !should_dispatch(&mut seen, &event, cfg.alerts.level, cooldown, Instant::now()) {
+        if !should_dispatch(
+            &mut seen,
+            &event,
+            cfg.alerts.level,
+            cooldown,
+            Instant::now(),
+        ) {
             continue;
         }
         send_to_chats(&client, &cfg.alerts.bot_token, &cfg.alerts.chat_ids, &event).await;
@@ -139,14 +151,26 @@ mod tests {
             dedup_key: "k1".to_owned(),
             message: "info".to_owned(),
         };
-        assert!(!should_dispatch(&mut seen, &info, AlertLevel::Warn, cooldown, t0));
+        assert!(!should_dispatch(
+            &mut seen,
+            &info,
+            AlertLevel::Warn,
+            cooldown,
+            t0
+        ));
 
         let warn_ev = AlertEvent {
             level: AlertLevel::Warn,
             dedup_key: "k2".to_owned(),
             message: "warn".to_owned(),
         };
-        assert!(should_dispatch(&mut seen, &warn_ev, AlertLevel::Warn, cooldown, t0));
+        assert!(should_dispatch(
+            &mut seen,
+            &warn_ev,
+            AlertLevel::Warn,
+            cooldown,
+            t0
+        ));
         assert!(!should_dispatch(
             &mut seen,
             &warn_ev,

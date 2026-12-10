@@ -184,7 +184,10 @@ pub async fn mark_retry_or_failed(
     Ok(())
 }
 
-pub async fn expire_stale_pending(pool: &SqlitePool, now_ts: i64) -> Result<Vec<OrderRow>, AppError> {
+pub async fn expire_stale_pending(
+    pool: &SqlitePool,
+    now_ts: i64,
+) -> Result<Vec<OrderRow>, AppError> {
     let candidates = sqlx::query_as::<_, OrderRow>(
         "SELECT * FROM orders WHERE status IN ('pending_funds', 'pending_retry')
          AND expires_at IS NOT NULL AND expires_at <= ?",

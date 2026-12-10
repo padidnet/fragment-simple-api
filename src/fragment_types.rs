@@ -111,7 +111,10 @@ pub fn parse_found_gift(slug: &str, val: &Value) -> FoundGift {
         .and_then(Value::as_i64)
         .or_else(|| val.get("price").and_then(Value::as_f64).map(ton_to_nano))
         .unwrap_or(0);
-    let available = val.get("available").and_then(Value::as_bool).unwrap_or(true);
+    let available = val
+        .get("available")
+        .and_then(Value::as_bool)
+        .unwrap_or(true);
     let title = val
         .get("title")
         .and_then(Value::as_str)

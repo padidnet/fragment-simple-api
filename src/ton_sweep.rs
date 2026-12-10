@@ -10,6 +10,7 @@ use crate::db::Db;
 use crate::db_models::{OrderRow, OrderStatus};
 use crate::error::AppError;
 use crate::ton_adnl::AdnlPool;
+use crate::ton_sweep_plan::{reserve_donors, select_wave};
 use crate::ton_wallet::OutTransfer;
 use crate::wallet_pool::{WalletJob, WalletPool, WalletSlot};
 
@@ -145,8 +146,15 @@ impl LiquidityCoordinator {
         }
         let mut claimed = Vec::with_capacity(planned.len());
         for order in planned {
-            if self.db.claim_order_for_dispatch(&order.id, OrderStatus::PendingFunds).await? {
-                let _ = self.db.set_order_status(&order.id, OrderStatus::Consolidating).await;
+            if self
+                .db
+                .claim_order_for_dispatch(&order.id, OrderStatus::PendingFunds)
+                .await?
+            {
+                let _ = self
+                    .db
+                    .set_order_status(&order.id, OrderStatus::Consolidating)
+                    .await;
                 claimed.push(order);
             }
         }
@@ -156,7 +164,9 @@ impl LiquidityCoordinator {
             }
             return Ok(());
         }
-        let swept_ok = self.broadcast_and_wait_sweeps(hub, reservations, gas_buf).await;
+        let swept_ok = self
+            .broadcast_and_wait_sweeps(hub, reservations, gas_buf)
+            .await;
         if !swept_ok {
             self.revert_consolidating(&claimed).await;
             return Ok(());
@@ -173,7 +183,10 @@ impl LiquidityCoordinator {
     ) -> bool {
         let mut all_ok = true;
         for (donor, amount) in sweeps {
-            if !self.execute_single_serialized_sweep(hub, &donor, amount, gas_buf).await {
+            if !self
+                .execute_single_serialized_sweep(hub, &donor, amount, gas_buf)
+                .await
+            {
                 all_ok = false;
                 break;
             }
@@ -196,7 +209,11 @@ impl LiquidityCoordinator {
         };
         let confirmed = self
             .adnl
-            .wait_seqno_advance(&donor.handle.address, seqno, Duration::from_secs(SWEEP_CONFIRM_WAIT_SECS))
+            .wait_seqno_advance(
+                &donor.handle.address,
+                seqno,
+                Duration::from_secs(SWEEP_CONFIRM_WAIT_SECS),
+            )
             .await
             .ok()
             .flatten()
@@ -236,7 +253,10 @@ impl LiquidityCoordinator {
 
     async fn revert_consolidating(&self, planned: &[OrderRow]) {
         for order in planned {
-            let _ = self.db.set_order_status(&order.id, OrderStatus::PendingFunds).await;
+            let _ = self
+                .db
+                .set_order_status(&order.id, OrderStatus::PendingFunds)
+                .await;
         }
     }
 
@@ -251,87 +271,66 @@ impl LiquidityCoordinator {
         Ok(())
     }
 
-    async fn dispatch_one_to_hub(&self, hub: &Arc<WalletSlot>, order: OrderRow) -> Result<(), AppError> {
-        let needed = order.item_price_nano + order.gas_fee_nano;
+    async fn dispatch_one_to_hub(
+        &self,
+        hub: &Arc<WalletSlot>,
+        order: OrderRow,
+    ) -> Result<(), AppError> {
         let bound_gas = if order.product_type == "gift"
             && let Some(ref s) = order.session_name
         {
             match self.pool.reserve_bound_wallet_gas(s).await {
                 Ok(bw) => Some(bw),
                 Err(_) => {
-                    let _ = self.db.set_order_status(&order.id, OrderStatus::PendingFunds).await;
+                    let _ = self
+                        .db
+                        .set_order_status(&order.id, OrderStatus::PendingFunds)
+                        .await;
                     return Ok(());
                 }
             }
         } else {
             None
         };
-        if hub.try_reserve(needed) {
-            if self.db.claim_order_for_dispatch(&order.id, OrderStatus::Consolidating).await? {
-                let job = WalletJob {
-                    order_id: order.id.clone(),
-                    reserved_nano: needed,
-                    is_gift_step2: false,
-                    bound_gas_wallet: bound_gas.clone(),
-                };
-                if self.pool.dispatch_to_wallet(&hub.handle.name, job).await.is_ok() {
-                    return Ok(());
-                }
-            }
-            hub.release(needed);
+        if self.try_dispatch_hub_job(hub, &order, bound_gas.clone()).await? {
+            return Ok(());
         }
         if let Some(bw) = bound_gas {
             self.pool.release_bound_wallet_gas(&bw).await;
         }
-        let _ = self.db.set_order_status(&order.id, OrderStatus::PendingFunds).await;
+        let _ = self
+            .db
+            .set_order_status(&order.id, OrderStatus::PendingFunds)
+            .await;
         Ok(())
     }
-}
 
-fn reserve_donors(
-    donors: &[Arc<WalletSlot>],
-    mut deficit: i64,
-    min_sweep: i64,
-    gas_buf: i64,
-) -> Vec<(Arc<WalletSlot>, i64)> {
-    let mut out = Vec::new();
-    for donor in donors {
-        if deficit <= 0 {
-            break;
+    async fn try_dispatch_hub_job(
+        &self,
+        hub: &Arc<WalletSlot>,
+        order: &OrderRow,
+        bound_gas: Option<String>,
+    ) -> Result<bool, AppError> {
+        let needed = order.item_price_nano + order.gas_fee_nano;
+        if !hub.try_reserve(needed) {
+            return Ok(false);
         }
-        let avail = donor.spendable_nano() - gas_buf;
-        if avail < min_sweep {
-            continue;
+        if self
+            .db
+            .claim_order_for_dispatch(&order.id, OrderStatus::Consolidating)
+            .await?
+        {
+            let job = WalletJob {
+                order_id: order.id.clone(),
+                reserved_nano: needed,
+                is_gift_step2: false,
+                bound_gas_wallet: bound_gas,
+            };
+            if self.pool.dispatch_to_wallet(&hub.handle.name, job).await.is_ok() {
+                return Ok(true);
+            }
         }
-        let take = avail.min(deficit);
-        if donor.try_reserve(take + gas_buf) {
-            out.push((donor.clone(), take));
-            deficit -= take;
-        }
+        hub.release(needed);
+        Ok(false)
     }
-    if deficit > 0 {
-        for (d, amt) in out {
-            d.release(amt + gas_buf);
-        }
-        return Vec::new();
-    }
-    out
-}
-
-/// Selects up to `max_orders` pending orders whose total cost fits within `budget_nano`.
-#[must_use]
-pub fn select_wave(pending: &[OrderRow], max_orders: usize, budget_nano: i64) -> Vec<OrderRow> {
-    let mut wave = Vec::new();
-    let mut running = 0_i64;
-    for order in pending {
-        if wave.len() >= max_orders {
-            break;
-        }
-        let cost = order.item_price_nano + order.gas_fee_nano;
-        if running + cost <= budget_nano {
-            running += cost;
-            wave.push(order.clone());
-        }
-    }
-    wave
 }

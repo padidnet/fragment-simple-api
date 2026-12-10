@@ -34,7 +34,10 @@ pub fn has_mtproto_reauth(session: &FragmentSession) -> bool {
     session.cfg.mtproto_config().is_some_and(|m| m.enabled)
 }
 
-pub async fn build_fragment_session(s: &SessionConfig, db: &Db) -> Result<FragmentSession, AppError> {
+pub async fn build_fragment_session(
+    s: &SessionConfig,
+    db: &Db,
+) -> Result<FragmentSession, AppError> {
     let mut builder = Client::builder()
         .emulation(Emulation::Chrome137)
         .timeout(Duration::from_secs(20));
@@ -68,11 +71,17 @@ pub async fn build_fragment_session(s: &SessionConfig, db: &Db) -> Result<Fragme
 fn initial_session_state(s: &SessionConfig) -> SessionRuntimeState {
     let mut state = SessionRuntimeState::default();
     if !s.stel_ssid.is_empty() {
-        state.cookies.insert("stel_ssid".to_owned(), s.stel_ssid.clone());
+        state
+            .cookies
+            .insert("stel_ssid".to_owned(), s.stel_ssid.clone());
     }
     if !s.stel_token.is_empty() {
-        state.cookies.insert("stel_token".to_owned(), s.stel_token.clone());
+        state
+            .cookies
+            .insert("stel_token".to_owned(), s.stel_token.clone());
     }
-    state.cookies.insert("stel_dt".to_owned(), s.stel_dt.clone());
+    state
+        .cookies
+        .insert("stel_dt".to_owned(), s.stel_dt.clone());
     state
 }

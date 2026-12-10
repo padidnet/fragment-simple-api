@@ -60,7 +60,10 @@ mod inner {
             .ok_or_else(|| {
                 AppError::upstream(
                     "SESSION_EXPIRED",
-                    format!("session {} expired and mtproto re-auth is disabled", session.cfg.name),
+                    format!(
+                        "session {} expired and mtproto re-auth is disabled",
+                        session.cfg.name
+                    ),
                 )
             })?;
         let mut oauth_cookies = request_oauth_login(&session.client, &mt.phone).await?;
@@ -85,7 +88,9 @@ mod inner {
             .form(&[("phone", phone)])
             .send()
             .await
-            .map_err(|e| AppError::upstream("MTPROTO_OAUTH_HTTP", format!("auth/request failed: {e}")))?;
+            .map_err(|e| {
+                AppError::upstream("MTPROTO_OAUTH_HTTP", format!("auth/request failed: {e}"))
+            })?;
 
         let mut cookies = HashMap::new();
         for (k, v) in extract_set_cookies(resp.headers()) {
@@ -111,7 +116,9 @@ mod inner {
             params: Default::default(),
         })
         .await
-        .map_err(|e| AppError::upstream("MTPROTO_CONNECT", format!("MTProto connect failed: {e}")))?;
+        .map_err(|e| {
+            AppError::upstream("MTPROTO_CONNECT", format!("MTProto connect failed: {e}"))
+        })?;
 
         let authorized = client.is_authorized().await.map_err(|e| {
             AppError::upstream("MTPROTO_AUTH_CHECK", format!("auth check failed: {e}"))
@@ -128,11 +135,9 @@ mod inner {
 
     async fn find_service_chat(client: &Client) -> Result<Chat, AppError> {
         let mut dialogs = client.iter_dialogs();
-        while let Some(dialog) = dialogs
-            .next()
-            .await
-            .map_err(|e| AppError::upstream("MTPROTO_DIALOGS", format!("iter_dialogs failed: {e}")))?
-        {
+        while let Some(dialog) = dialogs.next().await.map_err(|e| {
+            AppError::upstream("MTPROTO_DIALOGS", format!("iter_dialogs failed: {e}"))
+        })? {
             if dialog.chat().id() == TELEGRAM_SERVICE_ID {
                 return Ok(dialog.chat().clone());
             }
@@ -146,11 +151,9 @@ mod inner {
     async fn confirm_latest_auth_button(client: &Client, chat: &Chat) -> Result<(), AppError> {
         for _ in 0..10_u8 {
             let mut msgs = client.iter_messages(chat).limit(5);
-            while let Some(msg) = msgs
-                .next()
-                .await
-                .map_err(|e| AppError::upstream("MTPROTO_MSGS", format!("iter_messages failed: {e}")))?
-            {
+            while let Some(msg) = msgs.next().await.map_err(|e| {
+                AppError::upstream("MTPROTO_MSGS", format!("iter_messages failed: {e}"))
+            })? {
                 if try_accept_message_button(client, chat, &msg).await? {
                     return Ok(());
                 }
@@ -198,10 +201,9 @@ mod inner {
                     button_id: Some(auth_btn.button_id),
                     url: Some(auth_btn.url.clone()),
                 };
-                client
-                    .invoke(&req)
-                    .await
-                    .map_err(|e| AppError::upstream("MTPROTO_ACCEPT_AUTH", format!("AcceptUrlAuth failed: {e}")))?;
+                client.invoke(&req).await.map_err(|e| {
+                    AppError::upstream("MTPROTO_ACCEPT_AUTH", format!("AcceptUrlAuth failed: {e}"))
+                })?;
                 Ok(true)
             }
             tl::enums::KeyboardButton::Callback(cb) => {
@@ -235,7 +237,9 @@ mod inner {
                 .header("X-Requested-With", "XMLHttpRequest")
                 .send()
                 .await
-                .map_err(|e| AppError::upstream("MTPROTO_OAUTH_HTTP", format!("auth/login failed: {e}")))?;
+                .map_err(|e| {
+                    AppError::upstream("MTPROTO_OAUTH_HTTP", format!("auth/login failed: {e}"))
+                })?;
             for (k, v) in extract_set_cookies(resp.headers()) {
                 cookies.insert(k, v);
             }
@@ -263,7 +267,9 @@ mod inner {
             .header("Cookie", format_cookie_header(&merged))
             .send()
             .await
-            .map_err(|e| AppError::upstream("FRAGMENT_HTTP", format!("GET fragment failed: {e}")))?;
+            .map_err(|e| {
+                AppError::upstream("FRAGMENT_HTTP", format!("GET fragment failed: {e}"))
+            })?;
         for (k, v) in extract_set_cookies(resp.headers()) {
             merged.insert(k, v);
         }
@@ -272,7 +278,10 @@ mod inner {
             .await
             .map_err(|e| AppError::upstream("FRAGMENT_HTTP", format!("read body failed: {e}")))?;
         let hash = extract_api_hash(&html).ok_or_else(|| {
-            AppError::upstream("FRAGMENT_HASH_MISSING", "missing apiUrl hash after MTProto auth")
+            AppError::upstream(
+                "FRAGMENT_HASH_MISSING",
+                "missing apiUrl hash after MTProto auth",
+            )
         })?;
         let now = Utc::now().timestamp();
         let json = serde_json::to_string(&merged).unwrap_or_else(|_| "{}".to_owned());

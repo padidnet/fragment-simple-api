@@ -58,7 +58,10 @@ pub async fn send_star_gift(
 }
 
 #[cfg(not(feature = "mtproto-reauth"))]
-pub async fn wait_for_stars_balance(_s: &FragmentSession, _required_stars: i64) -> Result<(), AppError> {
+pub async fn wait_for_stars_balance(
+    _s: &FragmentSession,
+    _required_stars: i64,
+) -> Result<(), AppError> {
     Err(AppError::upstream(
         "MTPROTO_FEATURE_DISABLED",
         "binary built without mtproto-reauth feature",
@@ -121,7 +124,9 @@ mod imp {
         let res = client
             .invoke(&tl::functions::payments::GetStarGifts { hash: 0 })
             .await
-            .map_err(|e| AppError::upstream("TG_STAR_GIFTS", format!("getStarGifts failed: {e}")))?;
+            .map_err(|e| {
+                AppError::upstream("TG_STAR_GIFTS", format!("getStarGifts failed: {e}"))
+            })?;
         let tl::enums::payments::StarGifts::Gifts(list) = res else {
             return Err(AppError::upstream("TG_STAR_GIFTS", "empty catalog"));
         };
@@ -137,7 +142,9 @@ mod imp {
                 });
             }
         }
-        Err(AppError::NotFound(format!("Telegram Star Gift {target_id} not found")))
+        Err(AppError::NotFound(format!(
+            "Telegram Star Gift {target_id} not found"
+        )))
     }
 
     /// Fetches the MTProto account's `@username` and current Stars balance.
@@ -147,15 +154,12 @@ mod imp {
             .get_me()
             .await
             .map_err(|e| AppError::upstream("TG_GET_ME", format!("get_me failed: {e}")))?;
-        let self_username = me
-            .username()
-            .map(ToOwned::to_owned)
-            .ok_or_else(|| {
-                AppError::unprocessable(
-                    "MTPROTO_NO_USERNAME",
-                    "MTProto account must have a public @username for Fragment Stars top-up",
-                )
-            })?;
+        let self_username = me.username().map(ToOwned::to_owned).ok_or_else(|| {
+            AppError::unprocessable(
+                "MTPROTO_NO_USERNAME",
+                "MTProto account must have a public @username for Fragment Stars top-up",
+            )
+        })?;
         let stars_balance = fetch_stars_balance(&client).await?;
         Ok(TgAccountState {
             self_username,
@@ -164,7 +168,10 @@ mod imp {
     }
 
     /// Verifies that `username` resolves on Telegram before accepting funds.
-    pub async fn validate_recipient(session: &FragmentSession, username: &str) -> Result<(), AppError> {
+    pub async fn validate_recipient(
+        session: &FragmentSession,
+        username: &str,
+    ) -> Result<(), AppError> {
         let client = connect_client(session).await?;
         let clean = username.trim().trim_start_matches('@');
         client
@@ -202,7 +209,9 @@ mod imp {
         }
         Err(AppError::upstream(
             "TG_STARS_TOPUP_TIMEOUT",
-            format!("Stars balance did not reach {required_stars} within 30s after Fragment top-up"),
+            format!(
+                "Stars balance did not reach {required_stars} within 30s after Fragment top-up"
+            ),
         ))
     }
 
@@ -213,7 +222,9 @@ mod imp {
                 peer: tl::enums::InputPeer::Self_,
             })
             .await
-            .map_err(|e| AppError::upstream("TG_STARS_STATUS", format!("getStarsStatus failed: {e}")))?;
+            .map_err(|e| {
+                AppError::upstream("TG_STARS_STATUS", format!("getStarsStatus failed: {e}"))
+            })?;
         let tl::enums::payments::StarsStatus::Status(st) = res;
         Ok(st.balance.amount)
     }
@@ -224,18 +235,11 @@ mod imp {
         gift_id: i64,
         hide_name: bool,
     ) -> Result<String, AppError> {
-        let clean = recipient.trim().trim_start_matches('@');
-        let chat = client
-            .resolve_username(clean)
-            .await
-            .map_err(|e| AppError::upstream("TG_RESOLVE", format!("resolve failed: {e}")))?
-            .ok_or_else(|| {
-                AppError::unprocessable("RECIPIENT_INELIGIBLE", format!("@{clean} not found"))
-            })?;
+        let peer = resolve_input_peer(client, recipient).await?;
         let invoice = tl::enums::InputInvoice::StarGift(tl::types::InputInvoiceStarGift {
             hide_name,
             include_upgrade: false,
-            peer: chat.pack().to_input_peer(),
+            peer,
             gift_id,
             message: None,
         });
@@ -245,7 +249,9 @@ mod imp {
                 theme_params: None,
             })
             .await
-            .map_err(|e| AppError::upstream("TG_PAYMENT_FORM", format!("getPaymentForm failed: {e}")))?;
+            .map_err(|e| {
+                AppError::upstream("TG_PAYMENT_FORM", format!("getPaymentForm failed: {e}"))
+            })?;
         let form_id = match form {
             tl::enums::payments::PaymentForm::Form(f) => f.form_id,
             tl::enums::payments::PaymentForm::StarGift(f) => f.form_id,
@@ -253,8 +259,25 @@ mod imp {
         client
             .invoke(&tl::functions::payments::SendStarsForm { form_id, invoice })
             .await
-            .map_err(|e| AppError::upstream("TG_SEND_STARS", format!("sendStarsForm failed: {e}")))?;
-        info!(recipient = clean, gift_id, hide_name, form_id, "delivered Telegram Star Gift");
+            .map_err(|e| {
+                AppError::upstream("TG_SEND_STARS", format!("sendStarsForm failed: {e}"))
+            })?;
+        info!(recipient, gift_id, hide_name, form_id, "delivered Telegram Star Gift");
         Ok(format!("tg_stars_form:{form_id}"))
+    }
+
+    async fn resolve_input_peer(
+        client: &Client,
+        recipient: &str,
+    ) -> Result<tl::enums::InputPeer, AppError> {
+        let clean = recipient.trim().trim_start_matches('@');
+        let chat = client
+            .resolve_username(clean)
+            .await
+            .map_err(|e| AppError::upstream("TG_RESOLVE", format!("resolve failed: {e}")))?
+            .ok_or_else(|| {
+                AppError::unprocessable("RECIPIENT_INELIGIBLE", format!("@{clean} not found"))
+            })?;
+        Ok(chat.pack().to_input_peer())
     }
 }

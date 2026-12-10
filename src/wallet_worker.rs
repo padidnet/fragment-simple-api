@@ -79,7 +79,10 @@ async fn prepare_job(
     if !is_valid_job_state(&order, job.is_gift_step2) {
         return Ok(None);
     }
-    let session = pool.fragment.select_session(order.session_name.as_deref()).await?;
+    let session = pool
+        .fragment
+        .select_session(order.session_name.as_deref())
+        .await?;
     let gift_step = match (job.is_gift_step2, order.product_type.as_str()) {
         (true, _) => 2,
         (false, "gift" | "telegram_gift") => 1,
@@ -226,7 +229,8 @@ async fn broadcast_prepared_batch(
         }
     }
     // Always wait past valid_until + 6s before treating an unconfirmed BOC as dead.
-    let wait_secs = (i64::from(signed.valid_until) + 6 - Utc::now().timestamp()).clamp(1, 75) as u64;
+    let wait_secs =
+        (i64::from(signed.valid_until) + 6 - Utc::now().timestamp()).clamp(1, 75) as u64;
     let confirmed = pool
         .adnl
         .wait_seqno_advance(&slot.handle.address, seqno, Duration::from_secs(wait_secs))
@@ -329,7 +333,10 @@ async fn finalize_batch_confirmation(
             } else if item.gift_step == 1 {
                 enqueue_gift_step2(pool, &item.order, tx_id, item.job.bound_gas_wallet).await;
             } else {
-                let _ = pool.db.mark_confirmed(&item.order.id, tx_id, item.gift_step).await;
+                let _ = pool
+                    .db
+                    .mark_confirmed(&item.order.id, tx_id, item.gift_step)
+                    .await;
             }
             info!(order_id = %item.order.id, tx_id, "order TX confirmed");
         } else {

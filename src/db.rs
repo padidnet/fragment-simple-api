@@ -6,8 +6,8 @@ use sqlx::SqlitePool;
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions, SqliteSynchronous};
 
 use crate::db_models::{BroadcastLock, NewOrderParams, OrderRow, OrderStatus, SessionStateRow};
-use crate::{db_sessions, db_transitions};
 use crate::error::AppError;
+use crate::{db_sessions, db_transitions};
 
 #[derive(Clone)]
 pub struct Db {
@@ -68,7 +68,10 @@ impl Db {
             .ok_or_else(|| AppError::NotFound(format!("order {id} not found")))
     }
 
-    pub async fn get_order_by_idempotency_key(&self, key: &str) -> Result<Option<OrderRow>, AppError> {
+    pub async fn get_order_by_idempotency_key(
+        &self,
+        key: &str,
+    ) -> Result<Option<OrderRow>, AppError> {
         sqlx::query_as::<_, OrderRow>("SELECT * FROM orders WHERE idempotency_key = ?")
             .bind(key)
             .fetch_optional(&self.pool)
@@ -99,7 +102,11 @@ impl Db {
         Ok(())
     }
 
-    pub async fn claim_order_for_dispatch(&self, id: &str, from: OrderStatus) -> Result<bool, AppError> {
+    pub async fn claim_order_for_dispatch(
+        &self,
+        id: &str,
+        from: OrderStatus,
+    ) -> Result<bool, AppError> {
         db_transitions::claim_order_for_dispatch(&self.pool, id, from).await
     }
 
@@ -107,20 +114,30 @@ impl Db {
         db_transitions::lock_for_broadcast(&self.pool, lock).await
     }
 
-    pub async fn lock_tg_gift_sending(&self, id: &str, from: OrderStatus) -> Result<bool, AppError> {
+    pub async fn lock_tg_gift_sending(
+        &self,
+        id: &str,
+        from: OrderStatus,
+    ) -> Result<bool, AppError> {
         db_transitions::lock_tg_gift_sending(&self.pool, id, from).await
     }
 
-    pub async fn set_status_if(&self, id: &str, from: OrderStatus, to: OrderStatus) -> Result<bool, AppError> {
+    pub async fn set_status_if(
+        &self,
+        id: &str,
+        from: OrderStatus,
+        to: OrderStatus,
+    ) -> Result<bool, AppError> {
         let now = Utc::now().to_rfc3339();
-        let res = sqlx::query("UPDATE orders SET status = ?, updated_at = ? WHERE id = ? AND status = ?")
-            .bind(to.as_str())
-            .bind(now)
-            .bind(id)
-            .bind(from.as_str())
-            .execute(&self.pool)
-            .await
-            .map_err(|e| AppError::Internal(format!("conditional set status failed: {e}")))?;
+        let res =
+            sqlx::query("UPDATE orders SET status = ?, updated_at = ? WHERE id = ? AND status = ?")
+                .bind(to.as_str())
+                .bind(now)
+                .bind(id)
+                .bind(from.as_str())
+                .execute(&self.pool)
+                .await
+                .map_err(|e| AppError::Internal(format!("conditional set status failed: {e}")))?;
         Ok(res.rows_affected() == 1)
     }
 
@@ -128,12 +145,24 @@ impl Db {
         db_transitions::mark_step1_confirmed(&self.pool, id, tx_id).await
     }
 
-    pub async fn mark_broadcasted(&self, id: &str, tx_id: &str, gift_step: i64) -> Result<(), AppError> {
-        db_transitions::update_tx_status(&self.pool, id, OrderStatus::Broadcasted, tx_id, gift_step).await
+    pub async fn mark_broadcasted(
+        &self,
+        id: &str,
+        tx_id: &str,
+        gift_step: i64,
+    ) -> Result<(), AppError> {
+        db_transitions::update_tx_status(&self.pool, id, OrderStatus::Broadcasted, tx_id, gift_step)
+            .await
     }
 
-    pub async fn mark_confirmed(&self, id: &str, tx_id: &str, gift_step: i64) -> Result<(), AppError> {
-        db_transitions::update_tx_status(&self.pool, id, OrderStatus::Confirmed, tx_id, gift_step).await
+    pub async fn mark_confirmed(
+        &self,
+        id: &str,
+        tx_id: &str,
+        gift_step: i64,
+    ) -> Result<(), AppError> {
+        db_transitions::update_tx_status(&self.pool, id, OrderStatus::Confirmed, tx_id, gift_step)
+            .await
     }
 
     pub async fn mark_retry_or_failed(
@@ -182,7 +211,10 @@ impl Db {
         db_transitions::expire_stale_pending(&self.pool, now_ts).await
     }
 
-    pub async fn load_session_state(&self, name: &str) -> Result<Option<SessionStateRow>, AppError> {
+    pub async fn load_session_state(
+        &self,
+        name: &str,
+    ) -> Result<Option<SessionStateRow>, AppError> {
         db_sessions::load_session_state(&self.pool, name).await
     }
 
@@ -200,11 +232,20 @@ impl Db {
         db_sessions::upsert_session_hash(&self.pool, name, json, hash, fetched_at).await
     }
 
-    pub async fn load_ton_proof_token(&self, s: &str, addr: &str) -> Result<Option<String>, AppError> {
+    pub async fn load_ton_proof_token(
+        &self,
+        s: &str,
+        addr: &str,
+    ) -> Result<Option<String>, AppError> {
         db_sessions::load_ton_proof_token(&self.pool, s, addr).await
     }
 
-    pub async fn upsert_ton_proof_token(&self, s: &str, addr: &str, tok: &str) -> Result<(), AppError> {
+    pub async fn upsert_ton_proof_token(
+        &self,
+        s: &str,
+        addr: &str,
+        tok: &str,
+    ) -> Result<(), AppError> {
         db_sessions::upsert_ton_proof_token(&self.pool, s, addr, tok).await
     }
 }
@@ -247,8 +288,14 @@ mod tests {
         assert!(!created2);
         assert_eq!(row1.id, row2.id);
 
-        assert!(db.claim_order_for_dispatch("ord-1", OrderStatus::PendingFunds).await?);
-        assert!(!db.claim_order_for_dispatch("ord-1", OrderStatus::PendingFunds).await?);
+        assert!(
+            db.claim_order_for_dispatch("ord-1", OrderStatus::PendingFunds)
+                .await?
+        );
+        assert!(
+            !db.claim_order_for_dispatch("ord-1", OrderStatus::PendingFunds)
+                .await?
+        );
         assert!(db.cancel_order("ord-1").await.is_err());
         Ok(())
     }

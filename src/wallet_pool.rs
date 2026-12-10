@@ -93,10 +93,16 @@ impl WalletSlot {
     }
 
     /// Atomically releases `reserved_nano` and updates `on_chain_nano` after broadcast.
-    pub fn release_after_spend(&self, reserved_nano: i64, observed_on_chain: Option<i64>, spent_fallback: i64) {
+    pub fn release_after_spend(
+        &self,
+        reserved_nano: i64,
+        observed_on_chain: Option<i64>,
+        spent_fallback: i64,
+    ) {
         if let Ok(mut b) = self.balances.lock() {
             b.reserved_nano = (b.reserved_nano - reserved_nano).max(0);
-            b.on_chain_nano = observed_on_chain.unwrap_or_else(|| (b.on_chain_nano - spent_fallback).max(0));
+            b.on_chain_nano =
+                observed_on_chain.unwrap_or_else(|| (b.on_chain_nano - spent_fallback).max(0));
         }
     }
 }
@@ -282,7 +288,9 @@ impl WalletPool {
                 if let Some(from) = claim_from {
                     let _ = self.db.set_order_status(&order.id, from).await;
                 }
-                return Err(AppError::Internal("wallet worker channel closed".to_owned()));
+                return Err(AppError::Internal(
+                    "wallet worker channel closed".to_owned(),
+                ));
             }
             return Ok(true);
         }
@@ -290,7 +298,11 @@ impl WalletPool {
     }
 
     /// Dispatches a pre-reserved order directly to a specific wallet worker.
-    pub async fn dispatch_to_wallet(&self, wallet_name: &str, job: WalletJob) -> Result<(), AppError> {
+    pub async fn dispatch_to_wallet(
+        &self,
+        wallet_name: &str,
+        job: WalletJob,
+    ) -> Result<(), AppError> {
         let slot = self
             .get_slot(wallet_name)
             .await
@@ -310,7 +322,8 @@ mod tests {
     const TEST_MNEMONIC: &str = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon art";
 
     #[tokio::test]
-    async fn atomic_reserve_and_deduct_never_breaches_floor() -> Result<(), Box<dyn std::error::Error>> {
+    async fn atomic_reserve_and_deduct_never_breaches_floor()
+    -> Result<(), Box<dyn std::error::Error>> {
         let handle = WalletHandle::from_mnemonic("w1".to_owned(), TEST_MNEMONIC)?;
         let (tx, _rx) = mpsc::channel(4);
         let slot = WalletSlot {

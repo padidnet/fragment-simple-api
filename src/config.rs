@@ -33,7 +33,10 @@ impl RuntimeConfig {
 
     fn validate(&self) -> Result<(), AppError> {
         if self.server.secret.trim().is_empty() {
-            return Err(AppError::bad_request("CONFIG_INVALID", "server.secret is empty"));
+            return Err(AppError::bad_request(
+                "CONFIG_INVALID",
+                "server.secret is empty",
+            ));
         }
         self.validate_ton()?;
         self.validate_queue_and_pooling()?;
@@ -51,7 +54,10 @@ impl RuntimeConfig {
         }
         for ls in &self.ton.liteservers {
             ls.ip.parse::<IpAddr>().map_err(|e| {
-                AppError::bad_request("CONFIG_INVALID", format!("bad liteserver ip {}: {e}", ls.ip))
+                AppError::bad_request(
+                    "CONFIG_INVALID",
+                    format!("bad liteserver ip {}: {e}", ls.ip),
+                )
             })?;
             let decoded = STANDARD.decode(ls.public_key.trim()).map_err(|e| {
                 AppError::bad_request("CONFIG_INVALID", format!("bad liteserver pubkey: {e}"))
@@ -142,7 +148,10 @@ fn validate_session_auth(s: &SessionConfig) -> Result<(), AppError> {
     if !mtproto_on && (s.stel_ssid.trim().is_empty() || s.stel_token.trim().is_empty()) {
         return Err(AppError::bad_request(
             "CONFIG_INVALID",
-            format!("session {} requires stel_ssid/stel_token or mtproto", s.name),
+            format!(
+                "session {} requires stel_ssid/stel_token or mtproto",
+                s.name
+            ),
         ));
     }
     if let Some(m) = &mt
@@ -219,7 +228,10 @@ mod tests {
     fn validates_mtproto_session_fallback() -> Result<(), Box<dyn std::error::Error>> {
         let raw = include_str!("../config.example.toml")
             .replace("stel_ssid = \"replace_with_stel_ssid\"", "stel_ssid = \"\"")
-            .replace("stel_token = \"replace_with_stel_token\"", "stel_token = \"\"");
+            .replace(
+                "stel_token = \"replace_with_stel_token\"",
+                "stel_token = \"\"",
+            );
         assert!(RuntimeConfig::from_toml_str(&raw).is_err());
 
         let with_direct_mtproto = format!(
@@ -227,7 +239,11 @@ mod tests {
         );
         let parsed = RuntimeConfig::from_toml_str(&with_direct_mtproto)?;
         assert!(parsed.server.default_anonymous);
-        assert!(parsed.sessions[0].mtproto_config().is_some_and(|m| m.enabled));
+        assert!(
+            parsed.sessions[0]
+                .mtproto_config()
+                .is_some_and(|m| m.enabled)
+        );
         Ok(())
     }
 }

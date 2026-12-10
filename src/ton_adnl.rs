@@ -69,7 +69,10 @@ impl AdnlPool {
     }
 
     /// Fetches balance, active flag, `seqno`, and last tx metadata for `addr`.
-    pub async fn get_account_snapshot(&self, addr: &TonAddress) -> Result<AccountSnapshot, AppError> {
+    pub async fn get_account_snapshot(
+        &self,
+        addr: &TonAddress,
+    ) -> Result<AccountSnapshot, AppError> {
         let state = self
             .retry_adnl("get_account_state", || async {
                 self.client.get_account_state(addr).await
@@ -196,9 +199,9 @@ fn parse_liteserver(ls: &LiteServerConfig) -> Result<LiteServerNetConfig, AppErr
     let key_bytes = STANDARD
         .decode(ls.public_key.trim())
         .map_err(|e| AppError::bad_request("CONFIG_INVALID", format!("bad pubkey: {e}")))?;
-    let key_arr: [u8; 32] = key_bytes.try_into().map_err(|_| {
-        AppError::bad_request("CONFIG_INVALID", "liteserver key must be 32 bytes")
-    })?;
+    let key_arr: [u8; 32] = key_bytes
+        .try_into()
+        .map_err(|_| AppError::bad_request("CONFIG_INVALID", "liteserver key must be 32 bytes"))?;
     Ok(LiteServerNetConfig {
         ip: i32::from_be_bytes(ip.octets()),
         port: ls.port,

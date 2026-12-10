@@ -207,12 +207,9 @@ impl SessionConfig {
     /// Resolves direct `[[sessions]]` MTProto fields or legacy `[sessions.mtproto]`.
     #[must_use]
     pub fn mtproto_config(&self) -> Option<MtprotoAuthConfig> {
-        if let (Some(api_id), Some(api_hash), Some(session_file), Some(phone)) = (
-            self.api_id,
-            &self.api_hash,
-            &self.session_file,
-            &self.phone,
-        ) {
+        if let (Some(api_id), Some(api_hash), Some(session_file), Some(phone)) =
+            (self.api_id, &self.api_hash, &self.session_file, &self.phone)
+        {
             return Some(MtprotoAuthConfig {
                 enabled: self.mtproto_reauth.unwrap_or(true),
                 api_id,

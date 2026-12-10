@@ -14,8 +14,8 @@ use crate::fragment_html::{
     check_fragment_json_error, extract_api_hash, extract_set_cookies, extract_ton_proof_payload,
     format_cookie_header, is_hash_error,
 };
-pub use crate::fragment_session::{FragmentSession, SessionRuntimeState, has_mtproto_reauth};
 use crate::fragment_session::build_fragment_session;
+pub use crate::fragment_session::{FragmentSession, SessionRuntimeState, has_mtproto_reauth};
 use crate::mtproto_reauth;
 
 pub const FRAGMENT_BASE_URL: &str = "https://fragment.com";
@@ -75,7 +75,10 @@ impl FragmentManager {
     }
 
     /// Selects an enabled session according to `server.routing` (`priority` or `round_robin`).
-    pub async fn select_session(&self, preferred: Option<&str>) -> Result<FragmentSession, AppError> {
+    pub async fn select_session(
+        &self,
+        preferred: Option<&str>,
+    ) -> Result<FragmentSession, AppError> {
         let guard = self.sessions.read().await;
         if guard.is_empty() {
             return Err(AppError::upstream(
@@ -94,7 +97,11 @@ impl FragmentManager {
     /// Selects an enabled session that has Telegram MTProto configured.
     pub async fn select_mtproto_session(&self) -> Result<FragmentSession, AppError> {
         let guard = self.sessions.read().await;
-        let matching: Vec<_> = guard.iter().filter(|s| has_mtproto_reauth(s)).cloned().collect();
+        let matching: Vec<_> = guard
+            .iter()
+            .filter(|s| has_mtproto_reauth(s))
+            .cloned()
+            .collect();
         if matching.is_empty() {
             return Err(AppError::bad_request(
                 "NO_MTPROTO_SESSION",
@@ -161,14 +168,20 @@ impl FragmentManager {
                 session.last_reauth_at.store(now, Ordering::Release);
                 self.alerts.info(
                     format!("mtproto_reauth_ok:{}", session.cfg.name),
-                    format!("Auto-reauthenticated Fragment session '{}' via MTProto", session.cfg.name),
+                    format!(
+                        "Auto-reauthenticated Fragment session '{}' via MTProto",
+                        session.cfg.name
+                    ),
                 );
                 Ok(())
             }
             Err(err) => {
                 self.alerts.error(
                     format!("mtproto_reauth_err:{}", session.cfg.name),
-                    format!("MTProto auto-reauth failed for '{}': {err}", session.cfg.name),
+                    format!(
+                        "MTProto auto-reauth failed for '{}': {err}",
+                        session.cfg.name
+                    ),
                 );
                 Err(err)
             }
@@ -202,7 +215,9 @@ impl FragmentManager {
             .header("Accept", "text/html,application/xhtml+xml")
             .send()
             .await
-            .map_err(|e| AppError::upstream("FRAGMENT_HTTP", format!("GET fragment failed: {e}")))?;
+            .map_err(|e| {
+                AppError::upstream("FRAGMENT_HTTP", format!("GET fragment failed: {e}"))
+            })?;
 
         let set_cookies = extract_set_cookies(resp.headers());
         let html = resp
@@ -210,7 +225,10 @@ impl FragmentManager {
             .await
             .map_err(|e| AppError::upstream("FRAGMENT_HTTP", format!("read body failed: {e}")))?;
         let hash = extract_api_hash(&html).ok_or_else(|| {
-            AppError::upstream("FRAGMENT_HASH_MISSING", "could not locate apiUrl hash in HTML")
+            AppError::upstream(
+                "FRAGMENT_HASH_MISSING",
+                "could not locate apiUrl hash in HTML",
+            )
         })?;
         let now = Utc::now().timestamp();
         let cookies_json = update_session_hash_state(
@@ -252,10 +270,9 @@ impl FragmentManager {
             persist_updated_cookies(&self.db, session, set_cookies).await?;
         }
         let status = resp.status();
-        let body = resp
-            .text()
-            .await
-            .map_err(|e| AppError::upstream("FRAGMENT_HTTP", format!("read rpc body failed: {e}")))?;
+        let body = resp.text().await.map_err(|e| {
+            AppError::upstream("FRAGMENT_HTTP", format!("read rpc body failed: {e}"))
+        })?;
         if !status.is_success() {
             return Err(AppError::upstream(
                 "FRAGMENT_HTTP_STATUS",

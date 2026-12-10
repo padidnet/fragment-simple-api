@@ -17,8 +17,14 @@ pub async fn bind_all_sessions(
     db: &Db,
 ) -> Result<(), AppError> {
     for session in fragment.list_sessions().await {
-        let has_token = session.state.read().await.cookies.contains_key("stel_token");
-        if !has_token && has_mtproto_reauth(&session)
+        let has_token = session
+            .state
+            .read()
+            .await
+            .cookies
+            .contains_key("stel_token");
+        if !has_token
+            && has_mtproto_reauth(&session)
             && let Err(err) = fragment.try_mtproto_reauth(&session).await
         {
             warn!(session = %session.cfg.name, error = %err, "startup MTProto bootstrap failed");

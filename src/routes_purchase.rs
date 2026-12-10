@@ -33,7 +33,12 @@ pub async fn post_purchase(
     }
     let session = state.fragment.select_session(None).await?;
     let bound_gas = if pt == ProductType::Gift {
-        Some(state.pool.reserve_bound_wallet_gas(&session.cfg.name).await?)
+        Some(
+            state
+                .pool
+                .reserve_bound_wallet_gas(&session.cfg.name)
+                .await?,
+        )
     } else {
         None
     };
@@ -61,12 +66,22 @@ async fn handle_telegram_gift_purchase(
     hide_name: bool,
 ) -> Result<Response, AppError> {
     let session = state.fragment.select_mtproto_session().await?;
-    let gift_q = req.gift_name.as_deref().or(req.quantity.as_deref()).ok_or_else(|| {
-        AppError::bad_request("MISSING_GIFT_NAME", "gift_name is required for telegram_gift")
-    })?;
+    let gift_q = req
+        .gift_name
+        .as_deref()
+        .or(req.quantity.as_deref())
+        .ok_or_else(|| {
+            AppError::bad_request(
+                "MISSING_GIFT_NAME",
+                "gift_name is required for telegram_gift",
+            )
+        })?;
     let gift = tg_gifts::find_star_gift(&session, gift_q).await?;
     if gift.sold_out {
-        return Err(AppError::unprocessable("GIFT_SOLD_OUT", "Star Gift is sold out"));
+        return Err(AppError::unprocessable(
+            "GIFT_SOLD_OUT",
+            "Star Gift is sold out",
+        ));
     }
     tg_gifts::validate_recipient(&session, &req.recipient).await?;
     let _stars_guard = session.tg_stars_lock.lock().await;
@@ -94,12 +109,24 @@ async fn fulfill_direct_telegram_gift(
     hide_name: bool,
 ) -> Result<Response, AppError> {
     let ttl = state.config.get().queue.pending_ttl_sec as i64;
-    let params = build_tg_order_params(req.clone(), &session.cfg.name, &gift, None, None, hide_name, ttl);
+    let params = build_tg_order_params(
+        req.clone(),
+        &session.cfg.name,
+        &gift,
+        None,
+        None,
+        hide_name,
+        ttl,
+    );
     let (order, created) = state.db.insert_order_idempotent(&params).await?;
     if !created {
         return Ok((StatusCode::OK, Json(TransactionDto::from(order))).into_response());
     }
-    if !state.db.lock_tg_gift_sending(&order.id, OrderStatus::Queued).await? {
+    if !state
+        .db
+        .lock_tg_gift_sending(&order.id, OrderStatus::Queued)
+        .await?
+    {
         let latest = state.db.get_order_by_id(&order.id).await?;
         return Ok((StatusCode::OK, Json(TransactionDto::from(latest))).into_response());
     }
@@ -232,7 +259,11 @@ fn build_new_order(
     ttl: i64,
 ) -> NewOrderParams {
     let (item_name, item_quantity) = describe_item(params);
-    let gas_fee_nano = if pt == ProductType::Gift { 80_000_000 } else { 15_000_000 };
+    let gas_fee_nano = if pt == ProductType::Gift {
+        80_000_000
+    } else {
+        15_000_000
+    };
     NewOrderParams {
         id: Uuid::new_v4().to_string(),
         idempotency_key: req.idempotency_key,

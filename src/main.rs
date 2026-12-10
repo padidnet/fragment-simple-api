@@ -10,6 +10,7 @@ mod fragment;
 mod fragment_auth;
 mod fragment_html;
 mod fragment_products;
+mod fragment_search;
 mod fragment_session;
 mod fragment_types;
 mod mtproto_reauth;
@@ -21,6 +22,7 @@ mod routes_purchase;
 mod tg_gifts;
 mod ton_adnl;
 mod ton_sweep;
+mod ton_sweep_plan;
 mod ton_wallet;
 mod wallet_pool;
 mod wallet_step2;
@@ -61,7 +63,10 @@ async fn main() -> Result<(), AppError> {
         .await
         .map_err(|e| AppError::Internal(format!("bind {bind_addr} failed: {e}")))?;
     info!(bind = %bind_addr, "fragment-simple-api listening");
-    alerts.info("startup", format!("fragment-simple-api started on {bind_addr}"));
+    alerts.info(
+        "startup",
+        format!("fragment-simple-api started on {bind_addr}"),
+    );
 
     axum::serve(listener, build_router(app_state))
         .with_graceful_shutdown(shutdown_signal())
@@ -69,7 +74,10 @@ async fn main() -> Result<(), AppError> {
         .map_err(|e| AppError::Internal(format!("HTTP server error: {e}")))
 }
 
-async fn build_app_state(config: ConfigHolder, alerts: AlertDispatcher) -> Result<AppState, AppError> {
+async fn build_app_state(
+    config: ConfigHolder,
+    alerts: AlertDispatcher,
+) -> Result<AppState, AppError> {
     let db = Db::connect(&config.get().server.db_path).await?;
     let adnl = AdnlPool::connect(&config.get().ton).await?;
     let fragment = FragmentManager::init(config.clone(), db.clone(), alerts.clone()).await?;
@@ -126,11 +134,7 @@ fn resolve_config_path() -> PathBuf {
         .unwrap_or_else(|_| PathBuf::from("./config.toml"))
 }
 
-fn spawn_sighup_reloader(
-    config: ConfigHolder,
-    fragment: FragmentManager,
-    alerts: AlertDispatcher,
-) {
+fn spawn_sighup_reloader(config: ConfigHolder, fragment: FragmentManager, alerts: AlertDispatcher) {
     tokio::spawn(async move {
         let Ok(mut sighup) = signal(SignalKind::hangup()) else {
             error!("failed to register SIGHUP handler");

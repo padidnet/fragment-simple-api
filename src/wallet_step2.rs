@@ -23,7 +23,11 @@ pub async fn spawn_telegram_gift_step2(pool: &WalletPool, order: &OrderRow, buy_
 
 /// Completes Step 2 of a `telegram_gift` order (expects order already claimed to `queued`).
 pub async fn deliver_telegram_gift_step2(pool: &WalletPool, order: &OrderRow) {
-    let Ok(session) = pool.fragment.select_session(order.session_name.as_deref()).await else {
+    let Ok(session) = pool
+        .fragment
+        .select_session(order.session_name.as_deref())
+        .await
+    else {
         let err = AppError::Internal("session missing for telegram_gift step 2".to_owned());
         return handle_job_failure(pool, &order.id, &err).await;
     };
@@ -38,25 +42,44 @@ pub async fn deliver_telegram_gift_step2(pool: &WalletPool, order: &OrderRow) {
     ) {
         return;
     }
+    execute_tg_gift_send(pool, &session, order).await;
+}
+
+async fn execute_tg_gift_send(
+    pool: &WalletPool,
+    session: &crate::fragment::FragmentSession,
+    order: &OrderRow,
+) {
     let gift_id = order.gift_name.as_deref().and_then(|s| s.parse().ok()).unwrap_or(0);
-    match tg_gifts::send_star_gift(&session, &order.recipient, gift_id, order.hide_name != 0).await {
+    let hide = order.hide_name != 0;
+    match tg_gifts::send_star_gift(session, &order.recipient, gift_id, hide).await {
         Ok(tg_tx_id) => {
             let _ = pool.db.mark_confirmed(&order.id, &tg_tx_id, 2).await;
         }
         Err(err) if err.code() == "TG_SEND_STARS" => {
             let _ = pool
                 .db
-                .mark_retry_or_failed(&order.id, OrderStatus::Failed, "AMBIGUOUS_TG_SEND", &err.to_string())
+                .mark_retry_or_failed(
+                    &order.id,
+                    OrderStatus::Failed,
+                    "AMBIGUOUS_TG_SEND",
+                    &err.to_string(),
+                )
                 .await;
             pool.alerts.error(
                 format!("ambiguous_tg:{}", order.id),
-                format!("Order {} SendStarsForm ambiguous failure; verify before retry: {err}", order.id),
+                format!("Order {} SendStarsForm ambiguous: {err}", order.id),
             );
         }
         Err(err) => {
             let _ = pool
                 .db
-                .mark_retry_or_failed(&order.id, OrderStatus::Step1Confirmed, err.code(), &err.to_string())
+                .mark_retry_or_failed(
+                    &order.id,
+                    OrderStatus::Step1Confirmed,
+                    err.code(),
+                    &err.to_string(),
+                )
                 .await;
         }
     }

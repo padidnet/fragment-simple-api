@@ -61,17 +61,25 @@ async fn reconcile_one_broadcasting(
         .await?;
         alerts.error(
             format!("ambiguous_tg:{}", order.id),
-            format!("Order {} crashed during Telegram Star Gift send; inspect manually", order.id),
+            format!(
+                "Order {} crashed during Telegram Star Gift send; inspect manually",
+                order.id
+            ),
         );
         return Ok(());
     }
     let (Some(addr_str), Some(seqno), Some(boc_hash)) =
         (&order.wallet_address, order.seqno, &order.boc_hash)
     else {
-        return db.set_order_status(&order.id, OrderStatus::PendingRetry).await;
+        return db
+            .set_order_status(&order.id, OrderStatus::PendingRetry)
+            .await;
     };
     let addr = parse_ton_address(addr_str)?;
-    match adnl.check_boc_confirmed(&addr, seqno as u32, boc_hash).await? {
+    match adnl
+        .check_boc_confirmed(&addr, seqno as u32, boc_hash)
+        .await?
+    {
         BocCheckResult::Confirmed { tx_id } => mark_recovered_confirmed(db, order, &tx_id).await,
         BocCheckResult::StillPending | BocCheckResult::ExpiredOrSuperseded => {
             reconcile_still_pending(db, adnl, alerts, order, &addr, seqno as u32, boc_hash).await
@@ -163,7 +171,10 @@ async fn resume_step1_confirmed_orders(db: &Db, pool: &WalletPool) {
     };
     for order in rows {
         if order.product_type == "telegram_gift" {
-            let Ok(true) = db.claim_order_for_dispatch(&order.id, OrderStatus::Step1Confirmed).await else {
+            let Ok(true) = db
+                .claim_order_for_dispatch(&order.id, OrderStatus::Step1Confirmed)
+                .await
+            else {
                 continue;
             };
             deliver_telegram_gift_step2(pool, &order).await;
@@ -203,33 +214,48 @@ async fn retry_pending_orders(
     };
     let max_retries = i64::from(config.get().queue.max_retries);
     for order in retries {
-        if order.retry_count >= max_retries {
-            let _ = db
-                .mark_retry_or_failed(&order.id, OrderStatus::Failed, "MAX_RETRIES", "exceeded max_retries")
-                .await;
-            alerts.error(
-                format!("max_retries:{}", order.id),
-                format!("Order {} failed after {} retries", order.id, order.retry_count),
-            );
-            continue;
-        }
-        let bound_gas = if order.product_type == "gift"
-            && let Some(ref s) = order.session_name
-        {
-            match pool.reserve_bound_wallet_gas(s).await {
-                Ok(b) => Some(b),
-                Err(_) => continue,
-            }
-        } else {
-            None
-        };
-        let enqueued = pool
-            .try_reserve_and_enqueue(&order, Some(OrderStatus::PendingRetry), bound_gas.clone())
+        retry_single_order(db, pool, alerts, &order, max_retries).await;
+    }
+}
+
+async fn retry_single_order(
+    db: &Db,
+    pool: &WalletPool,
+    alerts: &AlertDispatcher,
+    order: &OrderRow,
+    max_retries: i64,
+) {
+    if order.retry_count >= max_retries {
+        let _ = db
+            .mark_retry_or_failed(
+                &order.id,
+                OrderStatus::Failed,
+                "MAX_RETRIES",
+                "exceeded max_retries",
+            )
             .await;
-        if !matches!(enqueued, Ok(true))
-            && let Some(bw) = bound_gas
-        {
-            pool.release_bound_wallet_gas(&bw).await;
+        alerts.error(
+            format!("max_retries:{}", order.id),
+            format!("Order {} failed after {} retries", order.id, order.retry_count),
+        );
+        return;
+    }
+    let bound_gas = if order.product_type == "gift"
+        && let Some(ref s) = order.session_name
+    {
+        match pool.reserve_bound_wallet_gas(s).await {
+            Ok(b) => Some(b),
+            Err(_) => return,
         }
+    } else {
+        None
+    };
+    let enqueued = pool
+        .try_reserve_and_enqueue(order, Some(OrderStatus::PendingRetry), bound_gas.clone())
+        .await;
+    if !matches!(enqueued, Ok(true))
+        && let Some(bw) = bound_gas
+    {
+        pool.release_bound_wallet_gas(&bw).await;
     }
 }
