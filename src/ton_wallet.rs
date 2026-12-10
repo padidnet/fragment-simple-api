@@ -300,7 +300,7 @@ mod tests {
 
         let proof = w1.sign_ton_proof("fragment.com", "nonce-123")?;
         let digest =
-            build_ton_proof_digest(&w1.address, "fragment.com", proof.timestamp, "nonce-123")?;
+            build_ton_proof_digest(&w1.address, "fragment.com", proof.timestamp, "nonce-123");
         let sig_bytes = STANDARD.decode(&proof.signature_b64)?;
         let sig = ed25519_dalek::Signature::from_slice(&sig_bytes)?;
         w1.signing_key.verifying_key().verify(&digest, &sig)?;
