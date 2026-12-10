@@ -17,10 +17,9 @@ pub struct TgAccountState {
 }
 
 #[cfg(feature = "mtproto-reauth")]
-pub(crate) use imp::{MtClient, connect_mtproto};
-#[cfg(feature = "mtproto-reauth")]
 pub use imp::{
-    find_star_gift, inspect_account, send_star_gift, validate_recipient, wait_for_stars_balance,
+    MtClient, connect_mtproto, find_star_gift, inspect_account, send_star_gift, validate_recipient,
+    wait_for_stars_balance,
 };
 
 #[cfg(not(feature = "mtproto-reauth"))]
