@@ -1,4 +1,6 @@
+#[cfg(not(feature = "mtproto-reauth"))]
 use crate::error::AppError;
+#[cfg(not(feature = "mtproto-reauth"))]
 use crate::fragment::FragmentSession;
 
 #[derive(Debug, Clone)]
@@ -16,7 +18,8 @@ pub struct TgAccountState {
 
 #[cfg(feature = "mtproto-reauth")]
 pub use imp::{
-    find_star_gift, inspect_account, send_star_gift, validate_recipient, wait_for_stars_balance,
+    MtClient, connect_mtproto, find_star_gift, inspect_account, send_star_gift,
+    validate_recipient, wait_for_stars_balance,
 };
 
 #[cfg(not(feature = "mtproto-reauth"))]
@@ -74,43 +77,63 @@ pub async fn wait_for_stars_balance(
 
 #[cfg(feature = "mtproto-reauth")]
 mod imp {
+    use std::sync::Arc;
     use std::time::Duration;
 
-    use grammers_client::{Client, Config};
-    use grammers_session::Session;
+    use grammers_client::Client;
+    use grammers_mtsender::{SenderPool, SenderPoolHandle};
+    use grammers_session::defs::PeerRef;
+    use grammers_session::storages::SqliteSession;
     use grammers_tl_types as tl;
     use tracing::info;
 
     use super::{StarGiftInfo, TgAccountState};
+    use crate::config::MtprotoAuthConfig;
     use crate::error::AppError;
     use crate::fragment::FragmentSession;
 
+    pub struct MtClient {
+        pub client: Client,
+        handle: SenderPoolHandle,
+    }
+
+    impl Drop for MtClient {
+        fn drop(&mut self) {
+            let _ = self.handle.quit();
+        }
+    }
+
+    /// Connects an authorized `MTProto` client from `MtprotoAuthConfig`.
+    pub async fn connect_mtproto(
+        mt: &MtprotoAuthConfig,
+        session_name: &str,
+    ) -> Result<MtClient, AppError> {
+        let sess = Arc::new(SqliteSession::open(&mt.session_file).map_err(|e| {
+            AppError::Internal(format!("load MTProto session {}: {e}", mt.session_file))
+        })?);
+        let pool = SenderPool::new(Arc::clone(&sess), mt.api_id);
+        let client = Client::new(&pool);
+        let handle = pool.handle;
+        tokio::spawn(pool.runner.run());
+        let conn = MtClient { client, handle };
+        if !conn.client.is_authorized().await.unwrap_or(false) {
+            return Err(AppError::upstream(
+                "MTPROTO_UNAUTHORIZED",
+                format!("session {session_name} MTProto file not authorized"),
+            ));
+        }
+        Ok(conn)
+    }
+
     /// Connects an authorized `MTProto` client for the session.
-    pub async fn connect_client(session: &FragmentSession) -> Result<Client, AppError> {
+    pub async fn connect_client(session: &FragmentSession) -> Result<MtClient, AppError> {
         let mt = session.cfg.mtproto_config().ok_or_else(|| {
             AppError::bad_request(
                 "MTPROTO_NOT_CONFIGURED",
                 format!("session {} lacks MTProto credentials", session.cfg.name),
             )
         })?;
-        let sess = Session::load_file(&mt.session_file).map_err(|e| {
-            AppError::Internal(format!("load MTProto session {}: {e}", mt.session_file))
-        })?;
-        let client = Client::connect(Config {
-            session: sess,
-            api_id: mt.api_id,
-            api_hash: mt.api_hash,
-            params: Default::default(),
-        })
-        .await
-        .map_err(|e| AppError::upstream("MTPROTO_CONNECT", format!("connect failed: {e}")))?;
-        if !client.is_authorized().await.unwrap_or(false) {
-            return Err(AppError::upstream(
-                "MTPROTO_UNAUTHORIZED",
-                format!("session {} MTProto file not authorized", session.cfg.name),
-            ));
-        }
-        Ok(client)
+        connect_mtproto(&mt, &session.cfg.name).await
     }
 
     /// Queries Telegram's `payments.getStarGifts` catalog and locates `gift_id`.
@@ -124,8 +147,9 @@ mod imp {
                 format!("telegram_gift expects numeric gift_id, got '{gift_query}'"),
             )
         })?;
-        let client = connect_client(session).await?;
-        let res = client
+        let conn = connect_client(session).await?;
+        let res = conn
+            .client
             .invoke(&tl::functions::payments::GetStarGifts { hash: 0 })
             .await
             .map_err(|e| {
@@ -152,8 +176,9 @@ mod imp {
 
     /// Fetches the `MTProto` account's `@username` and current Stars balance.
     pub async fn inspect_account(session: &FragmentSession) -> Result<TgAccountState, AppError> {
-        let client = connect_client(session).await?;
-        let me = client
+        let conn = connect_client(session).await?;
+        let me = conn
+            .client
             .get_me()
             .await
             .map_err(|e| AppError::upstream("TG_GET_ME", format!("get_me failed: {e}")))?;
@@ -163,7 +188,7 @@ mod imp {
                 "MTProto account must have a public @username for Fragment Stars top-up",
             )
         })?;
-        let stars_balance = fetch_stars_balance(&client).await?;
+        let stars_balance = fetch_stars_balance(&conn.client).await?;
         Ok(TgAccountState {
             self_username,
             stars_balance,
@@ -175,9 +200,9 @@ mod imp {
         session: &FragmentSession,
         username: &str,
     ) -> Result<(), AppError> {
-        let client = connect_client(session).await?;
+        let conn = connect_client(session).await?;
         let clean = username.trim().trim_start_matches('@');
-        client
+        conn.client
             .resolve_username(clean)
             .await
             .map_err(|e| AppError::upstream("TG_RESOLVE", format!("resolve failed: {e}")))?
@@ -194,8 +219,8 @@ mod imp {
         gift_id: i64,
         hide_name: bool,
     ) -> Result<String, AppError> {
-        let client = connect_client(session).await?;
-        send_star_gift_with_client(&client, recipient, gift_id, hide_name).await
+        let conn = connect_client(session).await?;
+        send_star_gift_with_client(&conn.client, recipient, gift_id, hide_name).await
     }
 
     /// Polls Stars balance after Fragment top-up confirms until `required_stars` is available.
@@ -203,9 +228,9 @@ mod imp {
         session: &FragmentSession,
         required_stars: i64,
     ) -> Result<(), AppError> {
-        let client = connect_client(session).await?;
+        let conn = connect_client(session).await?;
         for _ in 0..15_u8 {
-            if fetch_stars_balance(&client).await? >= required_stars {
+            if fetch_stars_balance(&conn.client).await? >= required_stars {
                 return Ok(());
             }
             tokio::time::sleep(Duration::from_secs(2)).await;
@@ -222,14 +247,14 @@ mod imp {
         let res = client
             .invoke(&tl::functions::payments::GetStarsStatus {
                 ton: false,
-                peer: tl::enums::InputPeer::Self_,
+                peer: tl::enums::InputPeer::PeerSelf,
             })
             .await
             .map_err(|e| {
                 AppError::upstream("TG_STARS_STATUS", format!("getStarsStatus failed: {e}"))
             })?;
         let tl::enums::payments::StarsStatus::Status(st) = res;
-        Ok(st.balance.amount)
+        Ok(st.balance.amount())
     }
 
     async fn send_star_gift_with_client(
@@ -255,10 +280,7 @@ mod imp {
             .map_err(|e| {
                 AppError::upstream("TG_PAYMENT_FORM", format!("getPaymentForm failed: {e}"))
             })?;
-        let form_id = match form {
-            tl::enums::payments::PaymentForm::Form(f) => f.form_id,
-            tl::enums::payments::PaymentForm::StarGift(f) => f.form_id,
-        };
+        let form_id = form.form_id();
         client
             .invoke(&tl::functions::payments::SendStarsForm { form_id, invoice })
             .await
@@ -284,6 +306,6 @@ mod imp {
             .ok_or_else(|| {
                 AppError::unprocessable("RECIPIENT_INELIGIBLE", format!("@{clean} not found"))
             })?;
-        Ok(chat.pack().to_input_peer())
+        Ok(PeerRef::from(&chat).into())
     }
 }

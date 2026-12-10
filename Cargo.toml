@@ -9,7 +9,12 @@ description = "High-throughput, single-binary Rust REST API for Fragment.com aut
 
 [features]
 default = ["mtproto-reauth"]
-mtproto-reauth = ["dep:grammers-client", "dep:grammers-session", "dep:grammers-tl-types"]
+mtproto-reauth = [
+    "dep:grammers-client",
+    "dep:grammers-mtsender",
+    "dep:grammers-session",
+    "dep:grammers-tl-types",
+]
 
 [dependencies]
 arc-swap = "1"
@@ -17,9 +22,10 @@ axum = "0.8"
 base64 = "0.22"
 chrono = { version = "0.4", features = ["serde"] }
 ed25519-dalek = "2"
-grammers-client = { version = "0.7", optional = true }
-grammers-session = { version = "0.7", optional = true }
-grammers-tl-types = { version = "0.7", optional = true }
+grammers-client = { version = "0.8", optional = true }
+grammers-mtsender = { version = "0.8", optional = true }
+grammers-session = { version = "0.8", optional = true }
+grammers-tl-types = { version = "0.8", optional = true }
 hex = "0.4"
 hmac = "0.12"
 pbkdf2 = "0.12"

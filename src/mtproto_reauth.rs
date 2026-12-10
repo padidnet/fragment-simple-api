@@ -31,9 +31,9 @@ mod inner {
     use std::time::Duration;
 
     use chrono::Utc;
-    use grammers_client::types::Chat;
-    use grammers_client::{Client, Config};
-    use grammers_session::Session;
+    use grammers_client::Client;
+    use grammers_client::types::Peer;
+    use grammers_session::defs::PeerRef;
     use grammers_tl_types as tl;
     use tracing::info;
     use wreq::Client as HttpClient;
@@ -45,6 +45,7 @@ mod inner {
     use crate::fragment_html::{
         extract_api_hash, extract_set_cookies, extract_ton_proof_payload, format_cookie_header,
     };
+    use crate::tg_gifts::connect_mtproto;
 
     const FRAGMENT_BOT_ID: &str = "5444323279";
     const OAUTH_ORIGIN: &str = "https://fragment.com";
@@ -68,7 +69,7 @@ mod inner {
                 )
             })?;
         let mut oauth_cookies = request_oauth_login(&session.client, &mt.phone).await?;
-        confirm_via_mtproto(&mt).await?;
+        confirm_via_mtproto(&mt, &session.cfg.name).await?;
         poll_oauth_login(&session.client, &mut oauth_cookies).await?;
         let hash = finalize_fragment_session(session, db, oauth_cookies).await?;
         info!(session = %session.cfg.name, "re-authenticated Fragment session via MTProto");
@@ -106,41 +107,22 @@ mod inner {
         Ok(cookies)
     }
 
-    async fn confirm_via_mtproto(mt: &MtprotoAuthConfig) -> Result<(), AppError> {
-        let session = Session::load_file(&mt.session_file).map_err(|e| {
-            AppError::Internal(format!("load MTProto session {}: {e}", mt.session_file))
-        })?;
-        let client = Client::connect(Config {
-            session,
-            api_id: mt.api_id,
-            api_hash: mt.api_hash.clone(),
-            params: Default::default(),
-        })
-        .await
-        .map_err(|e| {
-            AppError::upstream("MTPROTO_CONNECT", format!("MTProto connect failed: {e}"))
-        })?;
-
-        let authorized = client.is_authorized().await.map_err(|e| {
-            AppError::upstream("MTPROTO_AUTH_CHECK", format!("auth check failed: {e}"))
-        })?;
-        if !authorized {
-            return Err(AppError::upstream(
-                "MTPROTO_UNAUTHORIZED",
-                "MTProto session file is not authorized",
-            ));
-        }
-        let service_chat = find_service_chat(&client).await?;
-        confirm_latest_auth_button(&client, &service_chat).await
+    async fn confirm_via_mtproto(
+        mt: &MtprotoAuthConfig,
+        session_name: &str,
+    ) -> Result<(), AppError> {
+        let conn = connect_mtproto(mt, session_name).await?;
+        let service_chat = find_service_chat(&conn.client).await?;
+        confirm_latest_auth_button(&conn.client, &service_chat).await
     }
 
-    async fn find_service_chat(client: &Client) -> Result<Chat, AppError> {
+    async fn find_service_chat(client: &Client) -> Result<Peer, AppError> {
         let mut dialogs = client.iter_dialogs();
         while let Some(dialog) = dialogs.next().await.map_err(|e| {
             AppError::upstream("MTPROTO_DIALOGS", format!("iter_dialogs failed: {e}"))
         })? {
-            if dialog.chat().id() == TELEGRAM_SERVICE_ID {
-                return Ok(dialog.chat().clone());
+            if dialog.peer().id().bot_api_dialog_id() == TELEGRAM_SERVICE_ID {
+                return Ok(dialog.peer().clone());
             }
         }
         Err(AppError::upstream(
@@ -149,7 +131,7 @@ mod inner {
         ))
     }
 
-    async fn confirm_latest_auth_button(client: &Client, chat: &Chat) -> Result<(), AppError> {
+    async fn confirm_latest_auth_button(client: &Client, chat: &Peer) -> Result<(), AppError> {
         for _ in 0..10_u8 {
             let mut msgs = client.iter_messages(chat).limit(5);
             while let Some(msg) = msgs.next().await.map_err(|e| {
@@ -169,15 +151,15 @@ mod inner {
 
     async fn try_accept_message_button(
         client: &Client,
-        chat: &Chat,
+        chat: &Peer,
         msg: &grammers_client::types::Message,
     ) -> Result<bool, AppError> {
         let Some(tl::enums::ReplyMarkup::ReplyInlineMarkup(markup)) = msg.reply_markup() else {
             return Ok(false);
         };
-        let peer = chat.pack().to_input_peer();
+        let peer: tl::enums::InputPeer = PeerRef::from(chat).into();
         for row in markup.rows {
-            let tl::enums::KeyboardButtonRow::KeyboardButtonRow(r) = row;
+            let tl::enums::KeyboardButtonRow::Row(r) = row;
             for btn in r.buttons {
                 if click_auth_button(client, &peer, msg.id(), &btn).await? {
                     return Ok(true);
