@@ -134,7 +134,11 @@ impl WalletHandle {
     }
 
     /// Signs a TON Connect 2.0 `ton_proof` challenge for Fragment wallet binding.
-    pub fn sign_ton_proof(&self, domain: &str, payload: &str) -> Result<TonProofSignature, AppError> {
+    pub fn sign_ton_proof(
+        &self,
+        domain: &str,
+        payload: &str,
+    ) -> Result<TonProofSignature, AppError> {
         let timestamp = Utc::now().timestamp() as u64;
         let msg_hash = build_ton_proof_digest(&self.address, domain, timestamp, payload)?;
         let sig = self.signing_key.sign(&msg_hash);
@@ -214,7 +218,10 @@ pub fn build_comment_payload(comment: &str) -> Result<Option<TonCell>, AppError>
 /// Parses a TON address string in raw or base64url format.
 pub fn parse_ton_address(raw: &str) -> Result<TonAddress, AppError> {
     TonAddress::from_str(raw.trim()).map_err(|e| {
-        AppError::bad_request("INVALID_TON_ADDRESS", format!("invalid address '{raw}': {e}"))
+        AppError::bad_request(
+            "INVALID_TON_ADDRESS",
+            format!("invalid address '{raw}': {e}"),
+        )
     })
 }
 

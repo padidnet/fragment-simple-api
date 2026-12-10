@@ -73,7 +73,10 @@ impl AdnlPool {
     }
 
     /// Fetches balance, active flag, `seqno`, and last tx metadata for `addr`.
-    pub async fn get_account_snapshot(&self, addr: &TonAddress) -> Result<AccountSnapshot, AppError> {
+    pub async fn get_account_snapshot(
+        &self,
+        addr: &TonAddress,
+    ) -> Result<AccountSnapshot, AppError> {
         let mc = self
             .retry_adnl("get_mc_info", || async { self.client.get_mc_info().await })
             .await?;
