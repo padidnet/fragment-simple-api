@@ -45,7 +45,7 @@ mod inner {
     use crate::fragment_html::{
         extract_api_hash, extract_set_cookies, extract_ton_proof_payload, format_cookie_header,
     };
-    use crate::tg_gifts::connect_mtproto;
+    use crate::tg_gifts::{MtClient, connect_mtproto};
 
     const FRAGMENT_BOT_ID: &str = "5444323279";
     const OAUTH_ORIGIN: &str = "https://fragment.com";
@@ -111,7 +111,7 @@ mod inner {
         mt: &MtprotoAuthConfig,
         session_name: &str,
     ) -> Result<(), AppError> {
-        let conn = connect_mtproto(mt, session_name).await?;
+        let conn: MtClient = connect_mtproto(mt, session_name).await?;
         let service_chat = find_service_chat(&conn.client).await?;
         confirm_latest_auth_button(&conn.client, service_chat).await
     }
@@ -160,7 +160,7 @@ mod inner {
         };
         let peer = tl::enums::InputPeer::from(chat);
         for row in markup.rows {
-            let tl::enums::KeyboardButtonRow::Row(r) = row;
+            let tl::enums::KeyboardInlineButtonRow::Row(r) = row;
             for btn in r.buttons {
                 if click_auth_button(client, &peer, msg.id(), &btn).await? {
                     return Ok(true);
@@ -174,23 +174,27 @@ mod inner {
         client: &Client,
         peer: &tl::enums::InputPeer,
         msg_id: i32,
-        btn: &tl::enums::KeyboardButton,
+        btn: &tl::enums::KeyboardInlineButton,
     ) -> Result<bool, AppError> {
-        match btn {
-            tl::enums::KeyboardButton::UrlAuth(auth_btn) => {
+        let tl::enums::KeyboardInlineButton::Button(btn_inner) = btn;
+        match &btn_inner.r#type {
+            tl::enums::InlineButtonType::UrlAuth(auth_btn) => {
                 let req = tl::functions::messages::AcceptUrlAuth {
                     write_allowed: true,
+                    share_phone_number: false,
                     peer: Some(peer.clone()),
                     msg_id: Some(msg_id),
                     button_id: Some(auth_btn.button_id),
                     url: Some(auth_btn.url.clone()),
+                    match_code: None,
+                    tonconnect_session: None,
                 };
                 client.invoke(&req).await.map_err(|e| {
                     AppError::upstream("MTPROTO_ACCEPT_AUTH", format!("AcceptUrlAuth failed: {e}"))
                 })?;
                 Ok(true)
             }
-            tl::enums::KeyboardButton::Callback(cb) => {
+            tl::enums::InlineButtonType::Callback(cb) => {
                 let req = tl::functions::messages::GetBotCallbackAnswer {
                     game: false,
                     peer: peer.clone(),

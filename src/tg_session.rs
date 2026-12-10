@@ -58,13 +58,13 @@ impl JsonSession {
         })
     }
 
-    fn lock_data(&self) -> Result<MutexGuard<'_, JsonSessionData>, String> {
+    fn lock_data(&self) -> Result<MutexGuard<'_, JsonSessionData>, std::io::Error> {
         self.data
             .lock()
-            .map_err(|_| "MTProto session lock poisoned".to_owned())
+            .map_err(|_| std::io::Error::other("MTProto session lock poisoned"))
     }
 
-    fn lock_and_save<F>(&self, mutate: F) -> Result<(), String>
+    fn lock_and_save<F>(&self, mutate: F) -> Result<(), std::io::Error>
     where
         F: FnOnce(&mut JsonSessionData),
     {
@@ -75,13 +75,13 @@ impl JsonSession {
         {
             let _ = std::fs::create_dir_all(parent);
         }
-        let bytes = serde_json::to_vec_pretty(&*guard).map_err(|e| e.to_string())?;
-        std::fs::write(&self.path, bytes).map_err(|e| e.to_string())
+        let bytes = serde_json::to_vec_pretty(&*guard).map_err(std::io::Error::other)?;
+        std::fs::write(&self.path, bytes)
     }
 }
 
 impl Session for JsonSession {
-    type Error = String;
+    type Error = std::io::Error;
 
     fn home_dc_id(&self) -> Result<i32, Self::Error> {
         Ok(self.lock_data()?.home_dc)
@@ -127,7 +127,9 @@ impl Session for JsonSession {
     }
 }
 
-fn boxed_ready<'a, T: Send + 'a>(res: Result<T, String>) -> BoxFuture<'a, Result<T, String>> {
+fn boxed_ready<'a, T: Send + 'a>(
+    res: Result<T, std::io::Error>,
+) -> BoxFuture<'a, Result<T, std::io::Error>> {
     Box::pin(std::future::ready(res))
 }
 
