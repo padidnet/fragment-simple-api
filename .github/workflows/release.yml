@@ -16,10 +16,8 @@ jobs:
         include:
           - target: x86_64-unknown-linux-gnu
             os: ubuntu-latest
-            cross: false
           - target: aarch64-unknown-linux-gnu
-            os: ubuntu-latest
-            cross: true
+            os: ubuntu-24.04-arm
 
     runs-on: ${{ matrix.os }}
     steps:
@@ -29,9 +27,6 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y build-essential cmake pkg-config clang
-          if [ "${{ matrix.cross }}" = "true" ]; then
-            sudo apt-get install -y gcc-aarch64-linux-gnu g++-aarch64-linux-gnu
-          fi
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
@@ -41,20 +36,12 @@ jobs:
       - uses: Swatinem/rust-cache@v2
 
       - name: Build release binary
-        env:
-          CARGO_TARGET_AARCH64_LINUX_GNU_LINKER: aarch64-linux-gnu-gcc
-          CC_aarch64_unknown_linux_gnu: aarch64-linux-gnu-gcc
-          CXX_aarch64_unknown_linux_gnu: aarch64-linux-gnu-g++
         run: cargo build --release --target ${{ matrix.target }}
 
       - name: Strip and package artifact
         run: |
           BIN="target/${{ matrix.target }}/release/fragment-simple-api"
-          if [ "${{ matrix.cross }}" = "true" ]; then
-            aarch64-linux-gnu-strip "$BIN"
-          else
-            strip "$BIN"
-          fi
+          strip "$BIN"
           STAGE="dist/fragment-simple-api-${{ github.ref_name }}-${{ matrix.target }}"
           mkdir -p "$STAGE"
           cp "$BIN" "$STAGE/fragment-simple-api"
