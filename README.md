@@ -76,6 +76,23 @@ sudo systemctl enable --now fragment-simple-api
 sudo systemctl reload fragment-simple-api
 ```
 
+## Docker (GHCR)
+
+Multi-arch images (`linux/amd64`, `linux/arm64`) are published to GitHub Container Registry:
+
+```bash
+mkdir -p data
+cp config.example.toml data/config.toml
+# Edit data/config.toml (set db_path = "/data/fragment-simple-api.db")
+
+docker run -d --name fragment-simple-api \
+  -p 8080:8080 \
+  -v "$(pwd)/data:/data" \
+  ghcr.io/padidnet/fragment-simple-api:latest
+```
+
+Reload configuration with `docker kill -s HUP fragment-simple-api`.
+
 ## REST API Usage Examples
 
 ```bash
